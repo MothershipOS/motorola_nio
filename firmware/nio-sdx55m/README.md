@@ -5,7 +5,7 @@ Proprietary: the blobs stay local, `SHA256SUMS` lists them.
 | Files | From | Used by |
 |---|---|---|
 | `sbl1.mbn` | `modem_a` image, `/image/sdx55m/` | BHI (mhi_pci_generic's firmware) |
-| `apps.mbn`, `qdsp6sw.mbn`, `tz.mbn`, `hyp.mbn`, `aop.mbn`, `sec.elf`, `devcfg.mbn`, `apdp.mbn`, `acdb.mbn`, `mdmddr.mbn`, `multi_image*.mbn`, `xbl_cfg.elf` | `modem_a` image, `/image/sdx55m/` | Sahara boot images (mhi_sahara; image ids in `dist/rootfs/etc/modprobe.d/mothership-modem.conf`) |
+| `apps.mbn`, `qdsp6sw.mbn`, `tz.mbn`, `hyp.mbn`, `aop.mbn`, `sec.elf`, `devcfg.mbn`, `apdp.mbn`, `acdb.mbn`, `mdmddr.mbn`, `multi_image*.mbn`, `xbl_cfg.elf` | `modem_a` image, `/image/sdx55m/` | Sahara boot images (mhi_sahara; image map: the `images` default in kernel patch 0027) |
 | `efs1.bin`..`efs3.bin` | `modem_a` image | not used: placeholders (`IMGEFS- DUMMY`). The real NV is the phone's `mdm1m9kefs1/2/3_a` partitions, read raw by mhi_sahara |
 | `modem_pr/` | `modem_a` image, `/image/modem_pr/` | TFTP `/readonly/firmware/image/modem_pr/...` (MCFG configurations by software order) |
 | `fsg/` | the phone's `fsg_a` partition (ext4) | TFTP `/readonly/vendor/fsg/...` (`mcfg_sw/mbn_sw.dig`, carrier configurations `nio/superj/...`; the `*.img.gz` are factory EFS3 images per board) |

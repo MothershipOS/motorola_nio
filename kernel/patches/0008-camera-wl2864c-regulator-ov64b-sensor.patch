@@ -2,36 +2,11 @@ mothershipOS camera: WillSemi WL2864C camera LDO regulator + OmniVision OV64B se
 (4624x3472@30 / 1920x1080@120 RAW10). WL2864C layout from Motorola GPL driver (kernel-work/reference/wl2864c);
 OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py.
 
---- a/drivers/regulator/Kconfig
-+++ b/drivers/regulator/Kconfig
-@@ -1788,6 +1788,14 @@
- 	  This driver provides support for the VQMMC LDO I/0
- 	  voltage regulator of the IPQ4019 SD/EMMC controller.
- 
-+config REGULATOR_WL2864C
-+	tristate "WillSemi WL2864C camera LDO regulator"
-+	depends on I2C && OF
-+	select REGMAP_I2C
-+	help
-+	  Driver for the WillSemi WL2864C 7-channel LDO used to power camera
-+	  sensors (e.g. Motorola nio).
-+
- config REGULATOR_WM831X
- 	tristate "Wolfson Microelectronics WM831x PMIC regulators"
- 	depends on MFD_WM831X
---- a/drivers/regulator/Makefile
-+++ b/drivers/regulator/Makefile
-@@ -205,6 +205,7 @@
- obj-$(CONFIG_REGULATOR_VCTRL) += vctrl-regulator.o
- obj-$(CONFIG_REGULATOR_VEXPRESS) += vexpress-regulator.o
- obj-$(CONFIG_REGULATOR_VQMMC_IPQ4019) += vqmmc-ipq4019-regulator.o
-+obj-$(CONFIG_REGULATOR_WL2864C) += wl2864c-regulator.o
- obj-$(CONFIG_REGULATOR_WM831X) += wm831x-dcdc.o
- obj-$(CONFIG_REGULATOR_WM831X) += wm831x-isink.o
- obj-$(CONFIG_REGULATOR_WM831X) += wm831x-ldo.o
+diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
+index cdd7ba5da..29e491dff 100644
 --- a/drivers/media/i2c/Kconfig
 +++ b/drivers/media/i2c/Kconfig
-@@ -583,6 +583,13 @@
+@@ -583,6 +583,13 @@ config VIDEO_OV6211
  	  To compile this driver as a module, choose M here: the
  	  module will be called ov6211.
  
@@ -45,9 +20,11 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
  config VIDEO_OV64A40
  	tristate "OmniVision OV64A40 sensor support"
  	select V4L2_CCI_I2C
+diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
+index 57cdd8dc9..93e25b605 100644
 --- a/drivers/media/i2c/Makefile
 +++ b/drivers/media/i2c/Makefile
-@@ -107,6 +107,7 @@
+@@ -107,6 +107,7 @@ obj-$(CONFIG_VIDEO_OV5675) += ov5675.o
  obj-$(CONFIG_VIDEO_OV5693) += ov5693.o
  obj-$(CONFIG_VIDEO_OV5695) += ov5695.o
  obj-$(CONFIG_VIDEO_OV6211) += ov6211.o
@@ -55,147 +32,12 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
  obj-$(CONFIG_VIDEO_OV64A40) += ov64a40.o
  obj-$(CONFIG_VIDEO_OV7251) += ov7251.o
  obj-$(CONFIG_VIDEO_OV7640) += ov7640.o
---- /dev/null
-+++ b/drivers/regulator/wl2864c-regulator.c
-@@ -0,0 +1,135 @@
-+// SPDX-License-Identifier: GPL-2.0+
-+/*
-+ * WillSemi WL2864C 7-channel camera LDO regulator (mothershipOS / Motorola nio).
-+ *
-+ * Register layout from Motorola's GPL wl2864c-regulator (Copyright (C) 2019 Motorola Mobility LLC):
-+ * 0x03..0x09 LDO1..7 VOUT (linear, 12.5 mV/step; LDO1/2 from 0.6 V, LDO3..7 from 1.2 V), 0x0e LDO_EN.
-+ */
-+
-+#include <linux/bits.h>
-+#include <linux/delay.h>
-+#include <linux/gpio/consumer.h>
-+#include <linux/i2c.h>
-+#include <linux/module.h>
-+#include <linux/of.h>
-+#include <linux/regmap.h>
-+#include <linux/regulator/driver.h>
-+#include <linux/regulator/of_regulator.h>
-+
-+#define WL2864C_CHIP_REV	0x00
-+#define WL2864C_LDO1_VOUT	0x03
-+#define WL2864C_LDO_EN		0x0e
-+#define WL2864C_SEQ_STATUS	0x0f
-+#define WL2864C_NUM_LDOS	7
-+
-+static const struct regmap_config wl2864c_regmap_config = {
-+	.reg_bits = 8,
-+	.val_bits = 8,
-+	.max_register = WL2864C_SEQ_STATUS,
-+	.cache_type = REGCACHE_NONE,
-+};
-+
-+static const struct regulator_ops wl2864c_ops = {
-+	.enable = regulator_enable_regmap,
-+	.disable = regulator_disable_regmap,
-+	.is_enabled = regulator_is_enabled_regmap,
-+	.list_voltage = regulator_list_voltage_linear,
-+	.map_voltage = regulator_map_voltage_linear,
-+	.get_voltage_sel = regulator_get_voltage_sel_regmap,
-+	.set_voltage_sel = regulator_set_voltage_sel_regmap,
-+};
-+
-+#define WL2864C_LDO(_n, _supply, _min)					\
-+	{								\
-+		.name = "ldo" #_n,					\
-+		.of_match = of_match_ptr("ldo" #_n),			\
-+		.regulators_node = of_match_ptr("regulators"),		\
-+		.supply_name = _supply,					\
-+		.id = (_n) - 1,						\
-+		.ops = &wl2864c_ops,					\
-+		.type = REGULATOR_VOLTAGE,				\
-+		.owner = THIS_MODULE,					\
-+		.n_voltages = 256,					\
-+		.min_uV = _min,						\
-+		.uV_step = 12500,					\
-+		.vsel_reg = WL2864C_LDO1_VOUT + (_n) - 1,		\
-+		.vsel_mask = 0xff,					\
-+		.enable_reg = WL2864C_LDO_EN,				\
-+		.enable_mask = BIT((_n) - 1),				\
-+		.enable_time = 1000,					\
-+	}
-+
-+static const struct regulator_desc wl2864c_desc[WL2864C_NUM_LDOS] = {
-+	WL2864C_LDO(1, "vin1", 600000),
-+	WL2864C_LDO(2, "vin1", 600000),
-+	WL2864C_LDO(3, "vin2", 1200000),
-+	WL2864C_LDO(4, "vin2", 1200000),
-+	WL2864C_LDO(5, "vin2", 1200000),
-+	WL2864C_LDO(6, "vin2", 1200000),
-+	WL2864C_LDO(7, "vin2", 1200000),
-+};
-+
-+static int wl2864c_probe(struct i2c_client *client)
-+{
-+	struct device *dev = &client->dev;
-+	struct regulator_config cfg = { .dev = dev };
-+	struct gpio_desc *en;
-+	struct regmap *map;
-+	unsigned int rev;
-+	int i, ret;
-+
-+	/* chip select / enable must be high before the chip answers on I2C */
-+	en = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_HIGH);
-+	if (IS_ERR(en))
-+		return dev_err_probe(dev, PTR_ERR(en), "enable gpio\n");
-+	if (en)
-+		usleep_range(1000, 2000);
-+
-+	map = devm_regmap_init_i2c(client, &wl2864c_regmap_config);
-+	if (IS_ERR(map))
-+		return PTR_ERR(map);
-+
-+	ret = regmap_read(map, WL2864C_CHIP_REV, &rev);
-+	if (ret)
-+		return dev_err_probe(dev, ret, "no response\n");
-+	dev_info(dev, "WL2864C rev %#x\n", rev);
-+
-+	/* start from a known state: every output off (consumers enable what they need) */
-+	ret = regmap_write(map, WL2864C_LDO_EN, 0);
-+	if (ret)
-+		return ret;
-+
-+	cfg.regmap = map;
-+	for (i = 0; i < WL2864C_NUM_LDOS; i++) {
-+		struct regulator_dev *rdev = devm_regulator_register(dev, &wl2864c_desc[i], &cfg);
-+
-+		if (IS_ERR(rdev))
-+			return dev_err_probe(dev, PTR_ERR(rdev), "register %s\n", wl2864c_desc[i].name);
-+	}
-+	return 0;
-+}
-+
-+static const struct of_device_id wl2864c_of_match[] = {
-+	{ .compatible = "willsemi,wl2864c" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(of, wl2864c_of_match);
-+
-+static const struct i2c_device_id wl2864c_i2c_id[] = {
-+	{ "wl2864c" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(i2c, wl2864c_i2c_id);
-+
-+static struct i2c_driver wl2864c_driver = {
-+	.driver = {
-+		.name = "wl2864c",
-+		.of_match_table = wl2864c_of_match,
-+	},
-+	.probe = wl2864c_probe,
-+	.id_table = wl2864c_i2c_id,
-+};
-+module_i2c_driver(wl2864c_driver);
-+
-+MODULE_DESCRIPTION("WillSemi WL2864C camera LDO regulator");
-+MODULE_LICENSE("GPL");
+diff --git a/drivers/media/i2c/ov64b.c b/drivers/media/i2c/ov64b.c
+new file mode 100644
+index 000000000..c20124443
 --- /dev/null
 +++ b/drivers/media/i2c/ov64b.c
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,483 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * OmniVision OV64B 64 MP image sensor (Motorola nio main camera). mothershipOS.
@@ -206,7 +48,6 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 + */
 +
 +#include <linux/clk.h>
-+#include <linux/debugfs.h>
 +#include <linux/delay.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/i2c.h>
@@ -280,8 +121,6 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +	struct v4l2_ctrl_handler ctrls;
 +	struct v4l2_ctrl *exposure;
 +	struct v4l2_ctrl *vblank;
-+	struct dentry *debugfs;
-+	bool debug_streaming;
 +};
 +
 +static inline struct ov64b *to_ov64b(struct v4l2_subdev *sd)
@@ -533,33 +372,6 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +	.init_state = ov64b_init_state,
 +};
 +
-+/* ---- bring-up aid: stream without a bridge, e.g. `echo 1 > /sys/kernel/debug/ov64b-20-0021/stream` ---- */
-+
-+static int ov64b_dbg_stream_get(void *data, u64 *val)
-+{
-+	*val = ((struct ov64b *)data)->debug_streaming;
-+	return 0;
-+}
-+
-+static int ov64b_dbg_stream_set(void *data, u64 val)
-+{
-+	struct ov64b *s = data;
-+	struct v4l2_subdev_state *state;
-+	int ret = 0;
-+
-+	state = v4l2_subdev_lock_and_get_active_state(&s->sd);
-+	if (val && !s->debug_streaming) {
-+		ret = ov64b_start(s);
-+		s->debug_streaming = !ret;
-+	} else if (!val && s->debug_streaming) {
-+		ov64b_stop(s);
-+		s->debug_streaming = false;
-+	}
-+	v4l2_subdev_unlock_state(state);
-+	return ret;
-+}
-+DEFINE_DEBUGFS_ATTRIBUTE(ov64b_dbg_stream_fops, ov64b_dbg_stream_get, ov64b_dbg_stream_set, "%llu\n");
-+
 +/* ---- probe ---- */
 +
 +static int ov64b_check_endpoint(struct device *dev)
@@ -657,9 +469,6 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +	if (ret)
 +		goto err_pm;
 +
-+	s->debugfs = debugfs_create_dir(dev_name(dev), NULL);
-+	debugfs_create_file("stream", 0600, s->debugfs, s, &ov64b_dbg_stream_fops);
-+
 +	pm_runtime_idle(dev);
 +	return 0;
 +
@@ -681,7 +490,6 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +	struct v4l2_subdev *sd = i2c_get_clientdata(client);
 +	struct ov64b *s = to_ov64b(sd);
 +
-+	debugfs_remove_recursive(s->debugfs);
 +	v4l2_async_unregister_subdev(sd);
 +	v4l2_subdev_cleanup(sd);
 +	media_entity_cleanup(&sd->entity);
@@ -713,6 +521,9 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +
 +MODULE_DESCRIPTION("OmniVision OV64B camera sensor");
 +MODULE_LICENSE("GPL");
+diff --git a/drivers/media/i2c/ov64b_regs.h b/drivers/media/i2c/ov64b_regs.h
+new file mode 100644
+index 000000000..166a93d69
 --- /dev/null
 +++ b/drivers/media/i2c/ov64b_regs.h
 @@ -0,0 +1,3305 @@
@@ -4021,3 +3832,175 @@ OV64B tables decoded from the stock sensor module with tools/camera/chromatix.py
 +	{ CCI_REG8(0x5850), 0x06 },
 +	{ CCI_REG8(0x3046), 0x01 },
 +};
+diff --git a/drivers/regulator/Kconfig b/drivers/regulator/Kconfig
+index 645d5a198..ba5d15978 100644
+--- a/drivers/regulator/Kconfig
++++ b/drivers/regulator/Kconfig
+@@ -1788,6 +1788,14 @@ config REGULATOR_VQMMC_IPQ4019
+ 	  This driver provides support for the VQMMC LDO I/0
+ 	  voltage regulator of the IPQ4019 SD/EMMC controller.
+ 
++config REGULATOR_WL2864C
++	tristate "WillSemi WL2864C camera LDO regulator"
++	depends on I2C && OF
++	select REGMAP_I2C
++	help
++	  Driver for the WillSemi WL2864C 7-channel LDO used to power camera
++	  sensors (e.g. Motorola nio).
++
+ config REGULATOR_WM831X
+ 	tristate "Wolfson Microelectronics WM831x PMIC regulators"
+ 	depends on MFD_WM831X
+diff --git a/drivers/regulator/Makefile b/drivers/regulator/Makefile
+index 0d585c43a..08ed1002a 100644
+--- a/drivers/regulator/Makefile
++++ b/drivers/regulator/Makefile
+@@ -205,6 +205,7 @@ obj-$(CONFIG_REGULATOR_RZG2L_VBCTRL) += renesas-usb-vbus-regulator.o
+ obj-$(CONFIG_REGULATOR_VCTRL) += vctrl-regulator.o
+ obj-$(CONFIG_REGULATOR_VEXPRESS) += vexpress-regulator.o
+ obj-$(CONFIG_REGULATOR_VQMMC_IPQ4019) += vqmmc-ipq4019-regulator.o
++obj-$(CONFIG_REGULATOR_WL2864C) += wl2864c-regulator.o
+ obj-$(CONFIG_REGULATOR_WM831X) += wm831x-dcdc.o
+ obj-$(CONFIG_REGULATOR_WM831X) += wm831x-isink.o
+ obj-$(CONFIG_REGULATOR_WM831X) += wm831x-ldo.o
+diff --git a/drivers/regulator/wl2864c-regulator.c b/drivers/regulator/wl2864c-regulator.c
+new file mode 100644
+index 000000000..149f6bead
+--- /dev/null
++++ b/drivers/regulator/wl2864c-regulator.c
+@@ -0,0 +1,135 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * WillSemi WL2864C 7-channel camera LDO regulator (mothershipOS / Motorola nio).
++ *
++ * Register layout from Motorola's GPL wl2864c-regulator (Copyright (C) 2019 Motorola Mobility LLC):
++ * 0x03..0x09 LDO1..7 VOUT (linear, 12.5 mV/step; LDO1/2 from 0.6 V, LDO3..7 from 1.2 V), 0x0e LDO_EN.
++ */
++
++#include <linux/bits.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regmap.h>
++#include <linux/regulator/driver.h>
++#include <linux/regulator/of_regulator.h>
++
++#define WL2864C_CHIP_REV	0x00
++#define WL2864C_LDO1_VOUT	0x03
++#define WL2864C_LDO_EN		0x0e
++#define WL2864C_SEQ_STATUS	0x0f
++#define WL2864C_NUM_LDOS	7
++
++static const struct regmap_config wl2864c_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.max_register = WL2864C_SEQ_STATUS,
++	.cache_type = REGCACHE_NONE,
++};
++
++static const struct regulator_ops wl2864c_ops = {
++	.enable = regulator_enable_regmap,
++	.disable = regulator_disable_regmap,
++	.is_enabled = regulator_is_enabled_regmap,
++	.list_voltage = regulator_list_voltage_linear,
++	.map_voltage = regulator_map_voltage_linear,
++	.get_voltage_sel = regulator_get_voltage_sel_regmap,
++	.set_voltage_sel = regulator_set_voltage_sel_regmap,
++};
++
++#define WL2864C_LDO(_n, _supply, _min)					\
++	{								\
++		.name = "ldo" #_n,					\
++		.of_match = of_match_ptr("ldo" #_n),			\
++		.regulators_node = of_match_ptr("regulators"),		\
++		.supply_name = _supply,					\
++		.id = (_n) - 1,						\
++		.ops = &wl2864c_ops,					\
++		.type = REGULATOR_VOLTAGE,				\
++		.owner = THIS_MODULE,					\
++		.n_voltages = 256,					\
++		.min_uV = _min,						\
++		.uV_step = 12500,					\
++		.vsel_reg = WL2864C_LDO1_VOUT + (_n) - 1,		\
++		.vsel_mask = 0xff,					\
++		.enable_reg = WL2864C_LDO_EN,				\
++		.enable_mask = BIT((_n) - 1),				\
++		.enable_time = 1000,					\
++	}
++
++static const struct regulator_desc wl2864c_desc[WL2864C_NUM_LDOS] = {
++	WL2864C_LDO(1, "vin1", 600000),
++	WL2864C_LDO(2, "vin1", 600000),
++	WL2864C_LDO(3, "vin2", 1200000),
++	WL2864C_LDO(4, "vin2", 1200000),
++	WL2864C_LDO(5, "vin2", 1200000),
++	WL2864C_LDO(6, "vin2", 1200000),
++	WL2864C_LDO(7, "vin2", 1200000),
++};
++
++static int wl2864c_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct regulator_config cfg = { .dev = dev };
++	struct gpio_desc *en;
++	struct regmap *map;
++	unsigned int rev;
++	int i, ret;
++
++	/* chip select / enable must be high before the chip answers on I2C */
++	en = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_HIGH);
++	if (IS_ERR(en))
++		return dev_err_probe(dev, PTR_ERR(en), "enable gpio\n");
++	if (en)
++		usleep_range(1000, 2000);
++
++	map = devm_regmap_init_i2c(client, &wl2864c_regmap_config);
++	if (IS_ERR(map))
++		return PTR_ERR(map);
++
++	ret = regmap_read(map, WL2864C_CHIP_REV, &rev);
++	if (ret)
++		return dev_err_probe(dev, ret, "no response\n");
++	dev_info(dev, "WL2864C rev %#x\n", rev);
++
++	/* start from a known state: every output off (consumers enable what they need) */
++	ret = regmap_write(map, WL2864C_LDO_EN, 0);
++	if (ret)
++		return ret;
++
++	cfg.regmap = map;
++	for (i = 0; i < WL2864C_NUM_LDOS; i++) {
++		struct regulator_dev *rdev = devm_regulator_register(dev, &wl2864c_desc[i], &cfg);
++
++		if (IS_ERR(rdev))
++			return dev_err_probe(dev, PTR_ERR(rdev), "register %s\n", wl2864c_desc[i].name);
++	}
++	return 0;
++}
++
++static const struct of_device_id wl2864c_of_match[] = {
++	{ .compatible = "willsemi,wl2864c" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, wl2864c_of_match);
++
++static const struct i2c_device_id wl2864c_i2c_id[] = {
++	{ "wl2864c" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, wl2864c_i2c_id);
++
++static struct i2c_driver wl2864c_driver = {
++	.driver = {
++		.name = "wl2864c",
++		.of_match_table = wl2864c_of_match,
++	},
++	.probe = wl2864c_probe,
++	.id_table = wl2864c_i2c_id,
++};
++module_i2c_driver(wl2864c_driver);
++
++MODULE_DESCRIPTION("WillSemi WL2864C camera LDO regulator");
++MODULE_LICENSE("GPL");

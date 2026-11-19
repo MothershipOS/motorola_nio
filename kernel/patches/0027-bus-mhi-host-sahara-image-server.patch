@@ -13,9 +13,10 @@ An unanswered sync makes the modem raise errfatal about 15 s later.
 
 ---
 diff --git a/drivers/bus/mhi/host/Kconfig b/drivers/bus/mhi/host/Kconfig
+index da5cd0c9f..8d97bc590 100644
 --- a/drivers/bus/mhi/host/Kconfig
 +++ b/drivers/bus/mhi/host/Kconfig
-@@ -29,3 +29,11 @@
+@@ -29,3 +29,11 @@ config MHI_BUS_PCI_GENERIC
  	  This driver provides MHI PCI controller driver for devices such as
  	  Qualcomm SDX55 based PCIe modems.
  
@@ -28,9 +29,10 @@ diff --git a/drivers/bus/mhi/host/Kconfig b/drivers/bus/mhi/host/Kconfig
 +	  channel (an SDX55 inside a phone), from the firmware directory and
 +	  the modem's NV partitions.
 diff --git a/drivers/bus/mhi/host/Makefile b/drivers/bus/mhi/host/Makefile
+index 859c2f384..0d8594689 100644
 --- a/drivers/bus/mhi/host/Makefile
 +++ b/drivers/bus/mhi/host/Makefile
-@@ -4,3 +4,5 @@
+@@ -4,3 +4,5 @@ mhi-$(CONFIG_MHI_BUS_DEBUG) += debugfs.o
  
  obj-$(CONFIG_MHI_BUS_PCI_GENERIC) += mhi_pci_generic.o
  mhi_pci_generic-y += pci_generic.o
@@ -38,6 +40,7 @@ diff --git a/drivers/bus/mhi/host/Makefile b/drivers/bus/mhi/host/Makefile
 +obj-$(CONFIG_MHI_SAHARA) += mhi_sahara.o
 diff --git a/drivers/bus/mhi/host/mhi_sahara.c b/drivers/bus/mhi/host/mhi_sahara.c
 new file mode 100644
+index 000000000..d3ab1f6b6
 --- /dev/null
 +++ b/drivers/bus/mhi/host/mhi_sahara.c
 @@ -0,0 +1,1043 @@
@@ -286,7 +289,7 @@ new file mode 100644
 +/* The SDX55 boot chain by Sahara image ID (sbl1 itself comes over BHI); EFS 16/17/20 from its partitions */
 +static char *images = "4:apps.mbn,6:apps.mbn,8:qdsp6sw.mbn,12:qdsp6sw.mbn,"
 +	"16:@/dev/disk/by-partlabel/mdm1m9kefs1,17:@/dev/disk/by-partlabel/mdm1m9kefs2,"
-+	"20:@/dev/disk/by-partlabel/mdm1m9kefs3,23:aop.mbn,25:tz.mbn,26:=zero:512,29:acdb.mbn,33:hyp.mbn,"
++	"20:@/dev/disk/by-partlabel/mdm1m9kefs3_a,23:aop.mbn,25:tz.mbn,26:=zero:512,29:acdb.mbn,33:hyp.mbn,"
 +	"34:mdmddr.mbn,36:multi_image_qti.mbn,37:multi_image.mbn,38:xbl_cfg.elf,39:apps.mbn,40:apdp.mbn,"
 +	"41:devcfg.mbn,42:sec.elf";
 +module_param(images, charp, 0444);

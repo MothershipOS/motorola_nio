@@ -8,6 +8,8 @@ freq 507000000", then "HW can't support this load") and the core stayed at 240 M
 "vcodec0_core" as the OPP clock on SM8250, so the rate, its rounding and the required performance states match.
 
 ---
+diff --git a/drivers/media/platform/qcom/venus/pm_helpers.c b/drivers/media/platform/qcom/venus/pm_helpers.c
+index a60af81c1..b65136129 100644
 --- a/drivers/media/platform/qcom/venus/pm_helpers.c
 +++ b/drivers/media/platform/qcom/venus/pm_helpers.c
 @@ -8,6 +8,7 @@
@@ -18,7 +20,7 @@ freq 507000000", then "HW can't support this load") and the core stayed at 240 M
  #include <linux/pm_domain.h>
  #include <linux/pm_opp.h>
  #include <linux/pm_runtime.h>
-@@ -990,7 +991,15 @@
+@@ -990,7 +991,15 @@ static int core_get_v4(struct venus_core *core)
  	if (legacy_binding)
  		return 0;
  

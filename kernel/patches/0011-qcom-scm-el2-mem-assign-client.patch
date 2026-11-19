@@ -1,3 +1,5 @@
+diff --git a/drivers/firmware/qcom/qcom_scm-smc.c b/drivers/firmware/qcom/qcom_scm-smc.c
+index 127365ab1..df4b0865d 100644
 --- a/drivers/firmware/qcom/qcom_scm-smc.c
 +++ b/drivers/firmware/qcom/qcom_scm-smc.c
 @@ -15,6 +15,7 @@
@@ -8,7 +10,7 @@
  
  /**
   * struct arm_smccc_args
-@@ -207,6 +208,16 @@
+@@ -207,6 +208,16 @@ int __scm_smc_call(struct device *dev, const struct qcom_scm_desc *desc,
  		smc.args[SCM_SMC_LAST_REG_IDX] = qcom_tzmem_to_phys(args_virt);
  	}
  

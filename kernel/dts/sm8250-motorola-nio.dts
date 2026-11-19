@@ -208,7 +208,7 @@
 &venus {
 	/* Hardware video decode at EL2 without QHEE: non-secure (no-TZ) bring-up. A video-firmware subnode makes the
 	 * venus driver load the firmware itself and skip TZ's secure-SID step (unreachable from our EL2; see
-	 * ports/nio/docs/video.md). firmware-name: upstream non-secure iris2 blob (linux-firmware qcom/vpu-1.0),
+	 * docs/video.md). firmware-name: upstream non-secure iris2 blob (linux-firmware qcom/vpu-1.0),
 	 * installed as venus-vpu.mbn. The firmware's own SMMU streams are {0x2102, 0x2502} (measured), covered by
 	 * SID 0x2102 mask 0x400 -- NOT the sc7180/sc7280 base+0x42 = 0x2142 convention, which faults here. */
 	firmware-name = "qcom/sm8250/nio/venus-vpu.mbn";

@@ -1,3 +1,5 @@
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
+index 3ac29c6ea..0e8e8858d 100644
 --- a/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
 +++ b/drivers/phy/qualcomm/phy-qcom-qmp-combo.c
 @@ -51,6 +51,23 @@
@@ -24,7 +26,7 @@
  /* QPHY_V3_DP_COM_RESET_OVRD_CTRL register bits */
  /* DP PHY soft reset */
  #define SW_DPPHY_RESET				BIT(0)
-@@ -4439,6 +4456,12 @@
+@@ -4439,6 +4456,12 @@ static int qmp_combo_typec_mux_set(struct typec_mux_dev *mux, struct typec_mux_s
  	dev_dbg(qmp->dev, "typec_mux_set: switching from qmpphy mode %d to %d\n",
  		qmp->qmpphy_mode, new_mode);
  
@@ -37,6 +39,8 @@
  	qmp->qmpphy_mode = new_mode;
  
  	if (qmp->init_count) {
+diff --git a/drivers/usb/dwc3/dwc3-qcom-legacy.c b/drivers/usb/dwc3/dwc3-qcom-legacy.c
+index d3fad0fcf..40b96b27f 100644
 --- a/drivers/usb/dwc3/dwc3-qcom-legacy.c
 +++ b/drivers/usb/dwc3/dwc3-qcom-legacy.c
 @@ -17,6 +17,8 @@
@@ -48,7 +52,7 @@
  #include <linux/usb/of.h>
  #include <linux/reset.h>
  #include <linux/iopoll.h>
-@@ -90,6 +92,12 @@
+@@ -90,6 +92,12 @@ struct dwc3_qcom {
  	bool			pm_suspended;
  	struct icc_path		*icc_path_ddr;
  	struct icc_path		*icc_path_apps;
@@ -61,7 +65,7 @@
  };
  
  static inline void dwc3_qcom_setbits(void __iomem *base, u32 offset, u32 val)
-@@ -531,6 +539,80 @@
+@@ -531,6 +539,80 @@ static void dwc3_qcom_select_utmi_clk(struct dwc3_qcom *qcom)
  			  PIPE_UTMI_CLK_DIS);
  }
  
@@ -142,7 +146,7 @@
  static int dwc3_qcom_request_irq(struct dwc3_qcom *qcom, int irq,
  				 const char *name)
  {
-@@ -823,6 +905,9 @@
+@@ -823,6 +905,9 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
  	pm_runtime_enable(dev);
  	pm_runtime_forbid(dev);
  
@@ -152,7 +156,7 @@
  	return 0;
  
  interconnect_exit:
-@@ -847,6 +932,12 @@
+@@ -847,6 +932,12 @@ static void dwc3_qcom_remove(struct platform_device *pdev)
  	struct device *dev = &pdev->dev;
  	int i;
  
@@ -165,7 +169,10 @@
  	of_platform_depopulate(&pdev->dev);
  	platform_device_put(qcom->dwc3);
  
---- a/include/linux/phy/phy-qcom-qmp-combo.h
+diff --git a/include/linux/phy/phy-qcom-qmp-combo.h b/include/linux/phy/phy-qcom-qmp-combo.h
+new file mode 100644
+index 000000000..0c089d940
+--- /dev/null
 +++ b/include/linux/phy/phy-qcom-qmp-combo.h
 @@ -0,0 +1,24 @@
 +/* SPDX-License-Identifier: GPL-2.0 */

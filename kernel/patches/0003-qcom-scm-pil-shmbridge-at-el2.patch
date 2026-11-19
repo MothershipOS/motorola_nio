@@ -1,6 +1,8 @@
 diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
---- a/drivers/firmware/qcom/qcom_scm.c	2026-10-08 13:16:22.185721503 +0200
-+++ b/drivers/firmware/qcom/qcom_scm.c	2026-10-08 13:18:29.077736698 +0200
+diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
+index 226265b31..f605bbe0c 100644
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
 @@ -35,6 +35,46 @@
  #include "qcom_scm.h"
  #include "qcom_tzmem.h"
@@ -48,7 +50,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  static u32 download_mode;
  
  #define GIC_SPI_BASE        32
-@@ -632,7 +672,7 @@
+@@ -632,7 +672,7 @@ int qcom_scm_pas_init_image(u32 pas_id, const void *metadata, size_t size,
  		.args[0] = pas_id,
  		.owner = ARM_SMCCC_OWNER_SIP,
  	};
@@ -57,7 +59,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  
  	/*
  	 * During the scm call memory protection will be enabled for the meta
-@@ -646,10 +686,17 @@
+@@ -646,10 +686,17 @@ int qcom_scm_pas_init_image(u32 pas_id, const void *metadata, size_t size,
  	 * If we pass a buffer that is already part of an SHM Bridge to this
  	 * call, it will fail.
  	 */
@@ -79,7 +81,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  
  	memcpy(mdata_buf, metadata, size);
  
-@@ -670,8 +717,14 @@
+@@ -670,8 +717,14 @@ int qcom_scm_pas_init_image(u32 pas_id, const void *metadata, size_t size,
  	qcom_scm_clk_disable();
  
  out:
@@ -95,7 +97,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  	} else if (ctx) {
  		ctx->ptr = mdata_buf;
  		ctx->phys = mdata_phys;
-@@ -691,7 +744,10 @@
+@@ -691,7 +744,10 @@ void qcom_scm_pas_metadata_release(struct qcom_scm_pas_metadata *ctx)
  	if (!ctx->ptr)
  		return;
  
@@ -107,7 +109,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  
  	ctx->ptr = NULL;
  	ctx->phys = 0;
-@@ -757,7 +813,7 @@
+@@ -757,7 +813,7 @@ int qcom_scm_pas_auth_and_reset(u32 pas_id)
  		.args[0] = pas_id,
  		.owner = ARM_SMCCC_OWNER_SIP,
  	};
@@ -116,7 +118,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  
  	ret = qcom_scm_clk_enable();
  	if (ret)
-@@ -773,6 +829,8 @@
+@@ -773,6 +829,8 @@ int qcom_scm_pas_auth_and_reset(u32 pas_id)
  disable_clk:
  	qcom_scm_clk_disable();
  
@@ -125,7 +127,7 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  	return ret ? : res.result[0];
  }
  EXPORT_SYMBOL_GPL(qcom_scm_pas_auth_and_reset);
-@@ -804,6 +862,10 @@
+@@ -804,6 +862,10 @@ int qcom_scm_pas_shutdown(u32 pas_id)
  		goto disable_clk;
  
  	ret = qcom_scm_call(__scm->dev, &desc, &res);
@@ -136,10 +138,11 @@ diff -ruN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
  	qcom_scm_bw_disable();
  
  disable_clk:
-diff -ruN a/drivers/firmware/qcom/qcom_tzmem.c b/drivers/firmware/qcom/qcom_tzmem.c
---- a/drivers/firmware/qcom/qcom_tzmem.c	2026-10-08 13:16:22.209264227 +0200
-+++ b/drivers/firmware/qcom/qcom_tzmem.c	2026-10-08 13:18:08.267420318 +0200
-@@ -103,6 +103,7 @@
+diff --git a/drivers/firmware/qcom/qcom_tzmem.c b/drivers/firmware/qcom/qcom_tzmem.c
+index b867b9d81..8c81226eb 100644
+--- a/drivers/firmware/qcom/qcom_tzmem.c
++++ b/drivers/firmware/qcom/qcom_tzmem.c
+@@ -103,6 +103,7 @@ static int qcom_tzmem_init(void)
  
  	if (!ret)
  		qcom_tzmem_using_shm_bridge = true;
@@ -147,10 +150,11 @@ diff -ruN a/drivers/firmware/qcom/qcom_tzmem.c b/drivers/firmware/qcom/qcom_tzme
  
  	return ret;
  
-diff -ruN a/drivers/soc/qcom/mdt_loader.c b/drivers/soc/qcom/mdt_loader.c
---- a/drivers/soc/qcom/mdt_loader.c	2026-10-08 13:18:08.263743370 +0200
-+++ b/drivers/soc/qcom/mdt_loader.c	2026-10-08 13:18:08.272550012 +0200
-@@ -284,6 +284,9 @@
+diff --git a/drivers/soc/qcom/mdt_loader.c b/drivers/soc/qcom/mdt_loader.c
+index a5c80d4fc..338f47cae 100644
+--- a/drivers/soc/qcom/mdt_loader.c
++++ b/drivers/soc/qcom/mdt_loader.c
+@@ -284,6 +284,9 @@ int qcom_mdt_pas_init(struct device *dev, const struct firmware *fw,
  
  	ret = qcom_scm_pas_init_image(pas_id, metadata, metadata_len, ctx);
  	kfree(metadata);
@@ -160,10 +164,11 @@ diff -ruN a/drivers/soc/qcom/mdt_loader.c b/drivers/soc/qcom/mdt_loader.c
  	if (ret) {
  		/* Invalid firmware metadata */
  		dev_err(dev, "error %d initializing firmware %s\n", ret, fw_name);
-diff -ruN a/include/linux/firmware/qcom/qcom_scm.h b/include/linux/firmware/qcom/qcom_scm.h
---- a/include/linux/firmware/qcom/qcom_scm.h	2026-10-08 13:18:08.264885607 +0200
-+++ b/include/linux/firmware/qcom/qcom_scm.h	2026-10-08 13:18:08.274916129 +0200
-@@ -91,6 +91,7 @@
+diff --git a/include/linux/firmware/qcom/qcom_scm.h b/include/linux/firmware/qcom/qcom_scm.h
+index 5045f8fe8..4c656d693 100644
+--- a/include/linux/firmware/qcom/qcom_scm.h
++++ b/include/linux/firmware/qcom/qcom_scm.h
+@@ -91,6 +91,7 @@ int qcom_scm_pas_init_image(u32 pas_id, const void *metadata, size_t size,
  void qcom_scm_pas_metadata_release(struct qcom_scm_pas_metadata *ctx);
  int qcom_scm_pas_mem_setup(u32 pas_id, phys_addr_t addr, phys_addr_t size);
  int qcom_scm_pas_auth_and_reset(u32 pas_id);

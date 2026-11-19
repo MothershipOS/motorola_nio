@@ -1,9 +1,11 @@
 mothershipOS: Novatek NT36672C 0-flash SPI touchscreen (drm_panel follower, host fw download).
 Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-work/reference/).
 
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 7d5b72ee0..d8d6612b6 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
-@@ -679,6 +679,17 @@
+@@ -679,6 +679,17 @@ config TOUCHSCREEN_MTOUCH
  	  To compile this driver as a module, choose M here: the
  	  module will be called mtouch.
  
@@ -21,9 +23,11 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
  config TOUCHSCREEN_NOVATEK_NVT_TS
  	tristate "Novatek NT11205 touchscreen support"
  	depends on I2C
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index ab9abd151..866a0802c 100644
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
-@@ -70,6 +70,7 @@
+@@ -70,6 +70,7 @@ obj-$(CONFIG_TOUCHSCREEN_MSG2638)	+= msg2638.o
  obj-$(CONFIG_TOUCHSCREEN_MTOUCH)	+= mtouch.o
  obj-$(CONFIG_TOUCHSCREEN_MK712)		+= mk712.o
  obj-$(CONFIG_TOUCHSCREEN_NOVATEK_NVT_TS)	+= novatek-nvt-ts.o
@@ -31,9 +35,12 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
  obj-$(CONFIG_TOUCHSCREEN_HP600)		+= hp680_ts_input.o
  obj-$(CONFIG_TOUCHSCREEN_HP7XX)		+= jornada720_ts.o
  obj-$(CONFIG_TOUCHSCREEN_IPAQ_MICRO)	+= ipaq-micro-ts.o
+diff --git a/drivers/input/touchscreen/novatek-nt36xxx-spi.c b/drivers/input/touchscreen/novatek-nt36xxx-spi.c
+new file mode 100644
+index 000000000..8b17a2327
 --- /dev/null
 +++ b/drivers/input/touchscreen/novatek-nt36xxx-spi.c
-@@ -0,0 +1,584 @@
+@@ -0,0 +1,696 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Novatek NT36xxx "0-flash" TDDI touchscreen over SPI (host-downloaded firmware).
@@ -42,6 +49,12 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 + *
 + * The controller shares the panel's reset and supplies and has no flash: firmware is written to its
 + * SRAM over SPI every time the panel powers on, so this driver is a drm_panel follower.
++ *
++ * Wake gesture (double tap, as stock): when the panel turns off, the firmware is put into gesture mode
++ * (it scans at its low gesture rate and interrupts only on a gesture), the panel stays powered in sleep
++ * (display off), the IRQ stays armed as a wakeup source, and a double tap reports KEY_WAKEUP on a
++ * separate "... Wake Gesture" input device. sysfs wakeup_gesture (default 1) turns it off: the panel
++ * then powers down and the touch controller with it.
 + *
 + * Protocol and register addresses derived from Novatek's GPL-2.0 reference driver as shipped in
 + * Motorola's nova_0flash_mmi (Copyright (C) 2010 - 2018 Novatek, Inc.).
@@ -62,6 +75,7 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +#include <linux/workqueue.h>
 +
 +#include <drm/drm_panel.h>
++#include <drm/panel-tianma-nt36672c-nio.h>
 +
 +#define NVT_MAX_TOUCHES		10
 +#define NVT_XFER_MAX		(63 * 1024)
@@ -79,6 +93,14 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +#define RESET_STATE_INIT	0xa0
 +#define RESET_STATE_REK		0xa1
 +#define RESET_STATE_MAX		0xaf
++
++/* host commands (EVENT_MAP_HOST_CMD) */
++#define NVT_CMD_GESTURE		0x13	/* wakeup gesture mode */
++
++/* gesture ids (point data byte 0 >> 3), stock nt36xxx */
++#define NVT_GESTURE_DOUBLE_CLICK 15
++#define NVT_DATA_PROTOCOL	30	/* then byte 1 = function page, byte 2 = function id */
++#define NVT_FUNCPAGE_GESTURE	1
 +
 +struct nvt_chip {
 +	const char *name;
@@ -120,6 +142,7 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +struct nvt_ts {
 +	struct spi_device *spi;
 +	struct input_dev *input;
++	struct input_dev *gesture_input;	/* KEY_WAKEUP on a double tap */
 +	struct touchscreen_properties prop;
 +	struct drm_panel_follower follower;
 +	struct work_struct fw_work;
@@ -130,6 +153,9 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +	size_t xfer_max;
 +	bool ready;
 +	int wdt_cnt;
++	bool wakeup_gesture;	/* sysfs: arm the wake gesture when the panel turns off */
++	bool gesture_mode;	/* panel off, firmware in gesture mode, IRQ armed */
++	bool irq_wake;
 +};
 +
 +/* ---- SPI primitives: byte 0 = offset within the selected 128-byte page, bit7 = write ---- */
@@ -424,6 +450,12 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +		nvt_set_page(ts, ts->chip->event_buf_addr);	/* IRQ handler reads from offset 0 */
 +		ts->wdt_cnt = 0;
 +		ts->ready = true;
++		/* reloaded (watchdog) while the panel is off: back to gesture mode */
++		if (ts->gesture_mode) {
++			u8 cmd = NVT_CMD_GESTURE;
++
++			nvt_spi_write(ts, EVENT_MAP_HOST_CMD, &cmd, 1);
++		}
 +	}
 +	mutex_unlock(&ts->lock);
 +	release_firmware(fw);
@@ -471,6 +503,22 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +		goto out;
 +	}
 +
++	if (ts->gesture_mode) {
++		unsigned int id = d[0] >> 3;
++
++		if (id == NVT_DATA_PROTOCOL && d[1] == NVT_FUNCPAGE_GESTURE)
++			id = d[2];
++		dev_dbg(&ts->spi->dev, "gesture %u\n", id);
++		if (id == NVT_GESTURE_DOUBLE_CLICK) {
++			pm_wakeup_event(&ts->spi->dev, 0);
++			input_report_key(ts->gesture_input, KEY_WAKEUP, 1);
++			input_sync(ts->gesture_input);
++			input_report_key(ts->gesture_input, KEY_WAKEUP, 0);
++			input_sync(ts->gesture_input);
++		}
++		goto out;
++	}
++
 +	for (i = 0; i < NVT_MAX_TOUCHES; i++) {
 +		const u8 *p = d + 6 * i;
 +		unsigned int id = p[0] >> 3, st = p[0] & 0x07;
@@ -504,6 +552,20 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +static int nvt_panel_prepared(struct drm_panel_follower *f)
 +{
 +	struct nvt_ts *ts = container_of(f, struct nvt_ts, follower);
++	bool was_gesture;
++
++	/* out of gesture mode: the panel reset restarted the controller, the firmware is loaded again */
++	mutex_lock(&ts->lock);
++	was_gesture = ts->gesture_mode;
++	ts->gesture_mode = false;
++	ts->ready = false;
++	mutex_unlock(&ts->lock);
++	if (was_gesture) {
++		disable_irq(ts->spi->irq);
++		if (ts->irq_wake)
++			disable_irq_wake(ts->spi->irq);
++		ts->irq_wake = false;
++	}
 +
 +	schedule_work(&ts->fw_work);
 +	return 0;
@@ -512,19 +574,61 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +static int nvt_panel_unpreparing(struct drm_panel_follower *f)
 +{
 +	struct nvt_ts *ts = container_of(f, struct nvt_ts, follower);
-+	bool was_ready;
++	u8 cmd = NVT_CMD_GESTURE;
++	bool was_ready, gesture = false;
 +
 +	cancel_work_sync(&ts->fw_work);
 +	mutex_lock(&ts->lock);
 +	was_ready = ts->ready;
-+	ts->ready = false;
++	/* wake gesture: firmware into gesture mode, the panel keeps it powered (display off, sleep in) */
++	if (was_ready && ts->wakeup_gesture &&
++	    !nvt_spi_write(ts, EVENT_MAP_HOST_CMD, &cmd, 1))
++		gesture = true;
++
++	ts->gesture_mode = gesture;
++	if (!gesture)
++		ts->ready = false;
 +	mutex_unlock(&ts->lock);
-+	if (was_ready)
++
++	nt36672c_nio_keep_powered(f->panel, gesture);
++	if (gesture) {
++		ts->irq_wake = !enable_irq_wake(ts->spi->irq);
++		dev_dbg(&ts->spi->dev, "wake gesture armed\n");
++	} else if (was_ready) {
 +		disable_irq(ts->spi->irq);
++	}
 +	input_mt_sync_frame(ts->input);	/* release any held contacts */
 +	input_sync(ts->input);
 +	return 0;
 +}
++
++static ssize_t wakeup_gesture_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct nvt_ts *ts = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", ts->wakeup_gesture);
++}
++
++static ssize_t wakeup_gesture_store(struct device *dev, struct device_attribute *attr,
++				    const char *buf, size_t count)
++{
++	struct nvt_ts *ts = dev_get_drvdata(dev);
++	bool on;
++	int ret = kstrtobool(buf, &on);
++
++	if (ret)
++		return ret;
++	/* takes effect at the next panel power-off */
++	ts->wakeup_gesture = on;
++	return count;
++}
++static DEVICE_ATTR_RW(wakeup_gesture);
++
++static struct attribute *nvt_attrs[] = {
++	&dev_attr_wakeup_gesture.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(nvt);
 +
 +static const struct drm_panel_follower_funcs nvt_follower_funcs = {
 +	.panel_prepared = nvt_panel_prepared,
@@ -544,6 +648,8 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +	if (!ts)
 +		return -ENOMEM;
 +	ts->spi = spi;
++	ts->wakeup_gesture = true;
++	spi_set_drvdata(spi, ts);
 +	mutex_init(&ts->lock);
 +	INIT_WORK(&ts->fw_work, nvt_fw_work);
 +
@@ -580,6 +686,18 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +	if (ret)
 +		return ret;
 +
++	ts->gesture_input = devm_input_allocate_device(dev);
++	if (!ts->gesture_input)
++		return -ENOMEM;
++	ts->gesture_input->name = "Novatek NT36672C Wake Gesture";
++	ts->gesture_input->phys = "input/ts-gesture";
++	ts->gesture_input->id.bustype = BUS_SPI;
++	input_set_capability(ts->gesture_input, EV_KEY, KEY_WAKEUP);
++	ret = input_register_device(ts->gesture_input);
++	if (ret)
++		return ret;
++	device_init_wakeup(dev, true);
++
 +	ret = devm_request_threaded_irq(dev, spi->irq, NULL, nvt_irq, IRQF_ONESHOT | IRQF_NO_AUTOEN,
 +					"nt36xxx", ts);
 +	if (ret)
@@ -610,6 +728,7 @@ Protocol from Novatek GPL reference driver (Motorola nova_0flash_mmi, kernel-wor
 +	.driver = {
 +		.name = "novatek-nt36xxx-spi",
 +		.of_match_table = nvt_of_match,
++		.dev_groups = nvt_groups,
 +	},
 +	.id_table = nvt_spi_ids,
 +	.probe = nvt_probe,
