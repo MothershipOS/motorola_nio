@@ -1,19 +1,18 @@
 # Bluetooth (QCA6390 over UART)
 
-> Bring-up log moved from the old PORT-NOTES diary (2026-10-08..12); dated entries are as written then.
-> Paths were updated to the current repo layout.
-
-## Bluetooth (2026-10-12)
-- QCA6390 BT core on QUP0 SE6 UART (serial@998000 = ttyHS1, gpio16-19), stock qcom,qup_uart@998000 + bt_qca6390.
-  DT (nio-el2-display.dts, FIT nio-el2-bt.itb): geniqup@9c0000 okay + firmware-name qupv3fw.elf (has the UART
-  proto segment), per-pin config (cts bus-hold, rts/tx no bias, rx pull-up), alias serial1, bluetooth child
-  qcom,qca6390-bt on the qca6390-pmu LDOs (bt-en tlmm 21), local-bd-address = the phone's own address
-  (stock androidboot.btmacaddr; without it hci0 stays "unconfigured: missing public-address"). It identifies the
-  phone, so it is not in git: put it in `boot/bd-address` (`00:11:22:33:44:55`) and `cargo xtask fit` writes it in.
-- hci_qca: ROME/QCA6390, SoC 0x400a0200, ROM 0x200; firmware = stock bluetooth_a /image/htbtfw20.tlv + htnv20.bin
-  (motorola_nio/firmware/nio-bt; linux-firmware pair kept as *.linux-firmware). BT 5.2, BR/EDR + LE, scan finds devices.
-- Modules added (no Image change): UHID (BLE HID / HOGP), BT_RFCOMM(+TTY), BT_BNEP; uhid in modules-load.d.
-- Userspace: bluez 5.85 (bluetooth.service), mship-admin bt-*, shell Settings > Bluetooth (power, visible,
-  paired devices connect/disconnect/forget, scan, pair with just-works agent NoInputNoOutput).
-- Not done: physical Bluetooth audio validation (PipeWire/SPA are installed), passkey entry UI, BT wake from suspend, Wi-Fi MAC (still
-  the 00:03:7f default; stock takes it from persist, not the cmdline).
+- The QCA6390 BT core is on QUP0 SE6 UART (serial@998000 = ttyHS1, gpio16-19; stock `qcom,qup_uart@998000` +
+  `bt_qca6390`).
+- DT (`boot/nio-el2-display.dts`): geniqup@9c0000 with `firmware-name` qupv3fw.elf (it has the UART protocol
+  segment), per-pin config (cts bus-hold, rts/tx no bias, rx pull-up), alias serial1, child `qcom,qca6390-bt` on
+  the qca6390-pmu LDOs (bt-en TLMM 21, shared with [Wi-Fi](wifi.md)).
+- **`local-bd-address` must be set**, or hci0 stays "unconfigured: missing public-address". It is the phone's own
+  address (stock `androidboot.btmacaddr`), so it is not in git: put it in `boot/bd-address` (`00:11:22:33:44:55`)
+  and `cargo xtask fit` writes it into the DT.
+- hci_qca: ROME/QCA6390, SoC 0x400a0200, ROM 0x200. Firmware = stock bluetooth_a `/image/htbtfw20.tlv` + `htnv20.bin`
+  (`firmware/nio-bt`; the linux-firmware pair is kept as `*.linux-firmware`). BT 5.2, BR/EDR + LE.
+- Modules: UHID (BLE HID / HOGP, in modules-load.d), BT_RFCOMM (+TTY), BT_BNEP.
+- Userspace: bluez (`bluetooth.service`); the shell's Settings > Bluetooth (power, visible, scan, pair with a
+  just-works agent, connect/disconnect/forget) through mothershipd. VMs:
+  [mship.bt](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.bt-1.md)
+  (`mship-bt-bridge.service`).
+- Open: Bluetooth audio on the host not validated, no passkey entry UI, no BT wake from suspend.

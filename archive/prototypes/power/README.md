@@ -135,7 +135,7 @@ python3 -m unittest discover -s motorola_nio/tools/power -p 'test_*.py'
 five minutes of settling each (about 23 hours, plus recharging/cooling).
 Each condition has a separate script under [`cases/`](cases/). The PC coordinator
 [`sweep.py`](sweep.py) archives each result before continuing and maintains the
-[live measurement table](../../../../docs/standby-measurements.md). It runs host
+live measurement table (then `docs/standby-measurements.md`; results now in [docs/standby.md](../../../docs/standby.md)). It runs host
 options first and groups the Android tests later to avoid repeated VM boots.
 
 The active PC service is `mship-power-sweep-20261013.service`. It adopts the first

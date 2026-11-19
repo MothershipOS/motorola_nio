@@ -1,31 +1,45 @@
-# CPU scaling, shell UI, RTC
+# CPU scaling, RTC, power key, suspend
 
-> Bring-up log moved from the old PORT-NOTES diary (2026-10-08..12); dated entries are as written then.
-> Paths were updated to the current repo layout.
+## CPU frequency
 
-## CPU scaling, shell UI, RTC (2026-10-12)
-- cpufreq: qcom-cpufreq-hw deferred forever ("Failed to find icc paths") because the EPSS L3 interconnect
-  (icc_osm_l3) is a module; now loaded via /etc/modules-load.d. 3 policies (A55 0.3-1.8, A77 0.71-2.42,
-  prime 0.84-3.09 GHz), schedutil; cpufreq cooling devices throttle at ~90 C. Profiles via mship-cpu.service.
-- Shell UI: host/shell (GTK4/libadwaita `mothership-shell` as mship + root helper `mship-admin`
-  via sudoers; wvkbd OSK shown while a text widget has focus). Popovers are dismissed when the OSK (another
-  client) is touched -> searchable choices use full-page pickers. Assist key = home (mship-home), VMs on
-  workspace 2 at scale 1, shell on workspace 1 at scale 2. Host had no sudo: installed sudo-rs.
-- RTC: rtc-pm8xxx reads the PM8150 counter (seconds since PMIC init, ~1970-01-04) and HCTOSYS set that at boot
-  = the "clock resets" cause. HLOS can't write the counter (stock uses an offset in time_daemon), the only
-  stock-described SDAM (pm8150 sdam@b100) is used by FG/PBS, so the offset lives in
-  /var/lib/mothership/rtc-offset: mship-rtc.service restores RTC+offset before sysinit, saves at shutdown;
-  mship-timesync (now direct over Wi-Fi first, proxy fallback) saves after each sync. Verified: after a reboot
-  without network the clock was within 1 s of the PC.
-- Screen & sleep: power key (XF86PowerOff, sway --locked binding) -> mship-power toggle: DSI-1 DPMS off
-  (CRTC off, WLED bl_power=4) + panel touchscreen input disabled (by identifier, not type:touch: that rule
-  sticks to future touch devices). swayidle (mship-idle, timeout from /etc/mothership/power.json).
-  mothershipd (root; formerly mship-sleepd): screen off + every mship.power participant agrees (USB gadget not
-  'configured' unless disabled) -> after 10 s `systemctl suspend` (s2idle). Verified: suspend/resume OK at EL2 (ath11k powers down and reloads fw,
-  rejoins in ~13 s; touch re-inits; USB gadget re-enumerates), RTC alarm wakes it. pm8941_pwrkey and gpio-keys
-  are wakeup sources. Not measured: power draw in s2idle (no fuel gauge driver yet), cluster/CX collapse.
-- Power key "does nothing" (2026-10-12): PON INT_EN 0x815 bit0 was clear again long after boot (0x03 at boot,
-  0x02 later, pwrkey IRQ count 0). Not caused by s2idle suspend/resume nor by DPMS off/on (both tested). After a
-  rebind, real presses interrupt and toggle the screen. mship-pwrkey-rearm.service is now a watchdog (2 s) that
-  re-arms and logs each occurrence -> use its journal timestamps to find the culprit. Also fixed mship-sleepd
-  VM detection (matched the shell's own `pgrep qemu-system-[a]arch64` command line).
+- `qcom-cpufreq-hw` needs the EPSS L3 interconnect (`icc_osm_l3`); it is a module, and without it cpufreq defers
+  forever ("Failed to find icc paths"). It is loaded from
+  [`rootfs/etc/modules-load.d/mothership.conf`](../rootfs/etc/modules-load.d/mothership.conf).
+- Three policies: policy0 A55 x4 0.3-1.8 GHz, policy4 A77 x3 0.71-2.42 GHz, policy7 prime A77 0.84-3.09 GHz.
+  cpufreq cooling devices throttle at ~90 C.
+- CPU modes (Cool / Balanced / Performance / Custom: governor, per-cluster caps, a temperature limit) are set in the
+  shell and saved in `/etc/mothership/cpu.json`; mothershipd applies them at start. Its CPU guard steps the caps
+  down while the hottest CPU zone is over the mode's limit (big cores first) and back up once 5 C under it.
+  mship.power frequency floors go to `scaling_min_freq`.
+
+## RTC and clock
+
+- `rtc-pm8xxx` reads the PM8150 counter (seconds since PMIC init, ~1970-01-04), and HCTOSYS set exactly that at
+  boot. Linux cannot write the counter (stock keeps an offset in time_daemon), and the only stock-described SDAM
+  (pm8150 sdam@b100) is used by FG/PBS. So wall time = RTC + an offset kept in `/var/lib/mothership/rtc-offset`.
+- `mship-rtc.service` (`mship-system rtc restore`) sets the clock before sysinit and saves the offset at shutdown;
+  `mship-timesync` (hourly timer: HTTP Date header, directly over Wi-Fi, else through `mship-dev proxy` on the dev
+  PC) saves it after each sync. The clock survives reboots without network.
+
+## Power key
+
+- Power key (`XF86PowerOff`, a sway `--locked` binding) -> `mship screen toggle` (mothershipd: DSI-1 DPMS, WLED off,
+  touchscreen input off; [display.md](display.md)). swayidle turns the screen off after the timeout in
+  `/etc/mothership/power.json`. While a VM has the display, the key goes to the VM (mship-inputd).
+- **The PON KPDPWR interrupt enable (PON `0x815` bit 0) gets cleared some time after boot** (cause unknown: not
+  suspend/resume, not DPMS off/on; resin, bit 1, stays enabled), and the power key stops working. Rebinding
+  `pm8941-pwrkey` re-requests the IRQ and sets the bit again. `mship-pwrkey-rearm.service`
+  ([`rootfs/etc/systemd/system`](../rootfs/etc/systemd/system/mship-pwrkey-rearm.service),
+  `mship-system pwrkey-rearm watch`) checks every 2 s, re-arms, and logs each occurrence: its journal timestamps
+  are the lead to the culprit.
+
+## Suspend
+
+- mothershipd suspends the phone (s2idle, `systemctl suspend`) once the screen has been off for the sleep delay and
+  every mship.power participant agrees (the host itself, from screen, USB dev link, external display and charging;
+  every running VM): [mship.power](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.power-1.md).
+- Works at EL2: ath11k powers down and reloads its firmware (rejoins in ~13 s), touch re-initialises, the USB
+  gadget re-enumerates, the RTC alarm wakes it. Wakeup sources: pm8941_pwrkey, gpio-keys, the touch wake gesture
+  ([touch.md](touch.md)).
+- Power draw, what keeps the phone awake, and the open standby items: [standby.md](standby.md).
+- Open: cluster / CX collapse in s2idle not verified.

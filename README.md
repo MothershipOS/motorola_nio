@@ -1,36 +1,44 @@
 # motorola_nio: Motorola nio (XT2125-4, SM8250 / Snapdragon 870)
 
 Everything mothershipOS needs that is specific to this phone. 8 cores (A55 ×4, A77 ×3, A77 prime), 8 GB,
-Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, PM8150/PM8150B/PM8150L.
+Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 modem, PM8150/PM8150B/PM8150L.
 
-## Hardware state at EL2 (2026-10-12)
+## Hardware state at EL2
 
 | Subsystem | State | Doc |
 |---|---|---|
-| Boot chain | ✅ u-boot in hyp_b → FIT on boot_b → Linux 6.18 EL2/KVM → persistent root `mship-root` | `docs/boot.md` |
-| Display | ✅ msm KMS drives the panel; fbcon; sway | `docs/display.md` |
-| GPU | ✅ Adreno 650, freedreno (no zap shader needed at EL2; secure mode open) | `docs/gpu.md` |
-| Touch | ✅ NT36672C over SPI (patch 0006) | `docs/touch.md` |
-| USB | ✅ USB3 SuperSpeed gadget (NCM/ACM dev link; verified in reverse orientation, normal untested) | `docs/usb.md` |
-| Wi-Fi | ✅ QCA6390 / ath11k_pci | `docs/wifi.md` |
-| Bluetooth | ✅ QCA6390 over UART | `docs/bluetooth.md` |
-| CPU / RTC / shell | ✅ cpufreq (3 policies, profiles), RTC offset | `docs/system.md` |
-| Charging | ✅ PM8150B charger + fuel gauge | `docs/charging.md` |
-| Audio | ✅ ADSP at EL2, speaker via AW882xx at fixed -36 dB; ⚠ speaker protection (SKT feedback) open; mics/headset untested | `docs/audio.md` |
-| Camera | ◐ OV64B RAW10 frames through CAMSS; no ISP/processing | `docs/camera.md` |
-| Modem, CDSP, video, sensors, GNSS | ✗ untested (remote processors need the QHEE-replacement treatment like the ADSP) | — |
+| Boot chain | ✅ u-boot in hyp_b → FIT on boot_b → Linux 6.18 EL2/KVM → persistent root `mship-root` | [boot](docs/boot.md) |
+| Display | ✅ msm KMS drives the panel; fbcon; sway; DRM lease to VMs | [display](docs/display.md) |
+| GPU | ✅ Adreno 650, freedreno; VMs via DRM native context (no zap shader needed; secure mode open) | [gpu](docs/gpu.md) |
+| Touch | ✅ NT36672C over SPI; double tap to wake | [touch](docs/touch.md) |
+| USB | ✅ USB3 gadget dev link, dual role (TCPM), DisplayPort alt mode up to 4K60 with DP audio | [usb](docs/usb.md) |
+| Wi-Fi | ✅ QCA6390 / ath11k_pci; per-band handles for VMs | [wifi](docs/wifi.md) |
+| Bluetooth | ✅ QCA6390 over UART | [bluetooth](docs/bluetooth.md) |
+| CPU / RTC / power key / suspend | ✅ cpufreq (3 policies, CPU modes, temperature guard), RTC offset, s2idle | [system](docs/system.md) |
+| Charging | ✅ PM8150B charger + fuel gauge, charge limit | [charging](docs/charging.md) |
+| Audio | ✅ ADSP at EL2; speaker (AW882xx with Awinic SKT protection in the ADSP), earpiece, main/second/headset mics, headset detection; headphone playback not yet confirmed | [audio](docs/audio.md) |
+| Camera | ✅ all five sensors through CAMSS, libcamera GPU soft ISP, cameras in VMs (no AF) | [camera](docs/camera.md) |
+| Video decode | ✅ Venus at EL2 (no-TZ bring-up): H.264 / HEVC / VP9 / VP8 in hardware | [video](docs/video.md) |
+| Modem | ✅ SDX55 over PCIe/MHI: LTE registration, data, SMS, call signalling (`mship-modem`) | [mship.modem](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.modem-1.md) |
+| Call audio | ✗ no speech path yet (research and plan) | [voice](docs/voice.md) |
+| GNSS | ◐ engine in the SDX55 runs from the host over QMI LOC (NMEA, satellites); no fix tested, no service or handle yet | [gnss](docs/gnss.md) |
+| Fingerprint | ◐ FPC1541: the TA loads at EL2, sensor capture works; enrolment persistence deferred | [fingerprint](docs/fingerprint.md) |
+| Standby power | ◐ s2idle with mship.power votes; measurements and open items | [standby](docs/standby.md) |
+| CDSP, sensors | ✗ untested | — |
 
 ## Layout
 
 | Dir | What |
 |---|---|
-| `kernel/` | `configs/nio-host.config` (fragment), `dts/` (upstream-style board DTS), `patches/` (the series on pristine 6.18.54), `drivers/aw882xx_nio.c`, `sources.lock.json`. `cargo xtask host-kernel` builds it (target/host-kernel); `cargo xtask abl-dtb` the ABL-path board DTB |
-| `boot/` | FIT inputs: `nio-el2-display.dts` (the board DT for the FIT, on top of `nio-el2.dts`; older variants alongside), `nio-el2.its`, `initramfs.json` (early firmware, pinned), u-boot: `nio-hyp*.dts`, `nio-uboot-local.patch`, `UPSTREAM-COMMIT`, `u-boot-src/` (untracked). `cargo xtask initramfs` + `cargo xtask fit` build the FIT, `mship-dev deploy-fit` installs it. Images (`*.itb`, untracked): `nio-el2-known-good.itb` = recovery FIT |
+| `kernel/` | `configs/nio-host.config` (fragment), `dts/` (upstream-style board DTS for the ABL path), `patches/` (the series on pristine 6.18 LTS), `drivers/` (out-of-tree modules, [README](kernel/drivers/README.md)), `sources.lock.json`. `cargo xtask host-kernel` builds it (target/host-kernel); `cargo xtask abl-dtb` the ABL-path board DTB |
+| `boot/` | FIT inputs: `nio-el2-display.dts` (the board DT, on top of `nio-el2.dts`), `nio-el2.its`, `initramfs.json` (early firmware, pinned); u-boot: `nio-hyp-ufs.dts`, `nio-uboot-local.patch`, `UPSTREAM-COMMIT`, `u-boot-src/` (untracked). `cargo xtask initramfs` + `cargo xtask fit` build the FIT (target/boot/nio-el2.itb), `mship-dev deploy-fit` installs it. Untracked: `u-boot-hyp.padded.img` (what hyp_b holds) and the recovery FIT `nio-el2-known-good.itb` (the last FIT verified on the phone) |
 | `firmware/` | firmware extracted from the stock partitions (untracked blobs; READMEs and SHA256SUMS tracked) |
-| `unbrick/` | EDL recovery kit (`mship-dev edl`: Sahara + Firehose), proven 2026-10-06 |
-| `tools/` | `uart/` (the live log of `mship-dev uart` and `mship-dev sh`) |
+| `rootfs/` | phone-specific files for the host root (modprobe/modules-load, UCM, WirePlumber, the power key service), shipped by `cargo xtask dist` |
+| `unbrick/` | EDL recovery kit (`mship-dev edl`: Sahara + Firehose) |
+| `tools/` | `uart/`: the debug UART ([README](tools/uart/README.md)) and the live log of `mship-dev uart` and `mship-dev sh` |
 | `hardware/` | 3D model of a mounting plate |
-| `docs/` | bring-up log per subsystem (moved from the old PORT-NOTES diary) |
+| `archive/` | prototypes and the QHEE analysis, not part of the build ([README](archive/README.md)) |
+| `docs/` | one current-state reference per subsystem |
 
 Rules for working on the phone (approval for flashing, slot A fallback, things that reset the SoC):
-`mothershipOS/docs/dev-workflow.md`.
+[dev-workflow.md](https://github.com/MothershipOS/mothershipOS/blob/main/docs/dev-workflow.md).
