@@ -24,7 +24,8 @@ Tianma NT36672C 6.7" 1080x2520, DSC (slice 540x20, 8 bpc, 8 bpp, block predictio
 ## Boot console
 
 u-boot's `bootargs` are serial-only and baked into hyp_b. Patch 0005 re-adds `CMDLINE_EXTEND` on arm64
-(drivers/of/fdt.c appends `CONFIG_CMDLINE`): `console=tty0 console=ttyMSM0,115200n8 fbcon=font:TER16x32`. The
+(drivers/of/fdt.c appends `CONFIG_CMDLINE`): `console=tty0 console=ttyMSM0,115200n8 fbcon=font:TER16x32 kpti=0`
+(`kpti=0`: KPTI was on only for KASLR, the A77/A55 cores aren't Meltdown-affected; host syscalls ~30% cheaper). The
 kernel log goes to the panel and the UART; ttyMSM0 is listed last so `/dev/console` (RAM host shell, systemd
 status) stays on the UART. fbcon is 67x78 with Terminus 16x32.
 
