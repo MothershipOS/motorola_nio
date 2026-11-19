@@ -1,5 +1,5 @@
 diff --git a/arch/arm/mach-snapdragon/board.c b/arch/arm/mach-snapdragon/board.c
-index 87adb100..341bf88b 100644
+index 87adb100..bf5f8792 100644
 --- a/arch/arm/mach-snapdragon/board.c
 +++ b/arch/arm/mach-snapdragon/board.c
 @@ -13,6 +13,8 @@
@@ -56,6 +56,65 @@ index 87adb100..341bf88b 100644
  	}
  
  #if CONFIG_IS_ENABLED(SYSRESET_PSCI)
+@@ -454,3 +450,58 @@ int board_late_init(void)
+ 
+ 	return 0;
+ }
++
++/*
++ * nio: announce the QSEE relocatable secure-app region to TrustZone right before
++ * booting Linux, the way the stock appsbl/UEFI QSEECOM provider does. With the
++ * u-boot-as-hyp chain ABL never runs, so TZ is never told where the secure-app
++ * region is, and APP_START then fails for every runtime Trusted Application
++ * (fingerprint fpctzapp, the hdcp2p2 control TA, ...). Recovered by RE of the
++ * stock TzDxe/ScmDxe in xbl_a (see motorola_nio/docs/fingerprint.md "Session 5"):
++ *
++ *   NOTIFY_REGION = SMC(x0 = QSEE_OS / APP_MGR / cmd 5, SMC64, yielding(std);
++ *                       x1 = arginfo 0x22 = QCOM_SCM_ARGS(2, RW, VAL);
++ *                       x2 = region base (the address itself, RW-typed);
++ *                       x3 = region size; x7 = HLOS VMID).
++ *
++ * Base/size default to the stock secapp-region (stock DT
++ * qcom,appsbl-qseecom-support: 0x82400000 + 0x3a00000). cmnlib/cmnlib64 are built
++ * into tz.mbn and already resident, so they are not (re)loaded here (doing so
++ * resets TZ). This is the EL2 counterpart to the kernel driver's HLOS notify; if
++ * HLOS can issue it, the driver path suffices and this is a no-op second notify
++ * (TZ reports "already set"). Overridable via env: qsee_notify=0 to skip,
++ * qsee_region_base / qsee_region_size / qsee_region_x7 to tune.
++ */
++#define QSEE_FN_NOTIFY_REGION						\
++	ARM_SMCCC_CALL_VAL(ARM_SMCCC_STD_CALL, ARM_SMCCC_SMC_64,		\
++			   ARM_SMCCC_OWNER_TRUSTED_OS, (1 << 8) | 5)
++#define QSEE_ARGINFO_RW_VAL	0x22	/* QCOM_SCM_ARGS(2, RW, VAL) */
++#define QSEE_VMID_HLOS		3
++#define QSEE_SECAPP_BASE	0x82400000UL
++#define QSEE_SECAPP_SIZE	0x3a00000UL
++#define QSEE_SCM_INTERRUPTED	1
++
++void arch_preboot_os(void)
++{
++	struct arm_smccc_res res;
++	unsigned long fn = QSEE_FN_NOTIFY_REGION;
++	ulong base, size, x7;
++
++	/* default (env unset) = enabled; only skip if explicitly set to 0/no */
++	if (env_get_yesno("qsee_notify") == 0)
++		return;
++
++	base = env_get_hex("qsee_region_base", QSEE_SECAPP_BASE);
++	size = env_get_hex("qsee_region_size", QSEE_SECAPP_SIZE);
++	x7   = env_get_hex("qsee_region_x7", QSEE_VMID_HLOS);
++
++	/* Yielding call: TZ may return SCM_INTERRUPTED(1) with a resume token in a1. */
++	do {
++		arm_smccc_smc(fn, QSEE_ARGINFO_RW_VAL, base, size, 0, 0, 0, x7, &res);
++		if (res.a0 == QSEE_SCM_INTERRUPTED)
++			fn = res.a1;
++	} while (res.a0 == QSEE_SCM_INTERRUPTED);
++
++	printf("==EL2-UBOOT: QSEE notify region %#lx+%#lx (x7 %lu): a0=%ld a1=%#lx==\n",
++	       base, size, x7, (long)res.a0, res.a1);
++}
 diff --git a/board/qualcomm/qcom-phone.env b/board/qualcomm/qcom-phone.env
 index 5eaa2cea..15c477c0 100644
 --- a/board/qualcomm/qcom-phone.env
