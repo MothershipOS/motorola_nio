@@ -1,9 +1,11 @@
-Out-of-tree drivers for the nio host kernel: `cargo xtask host-kernel` builds every `*.c` here as its own module
-(headers beside them) into the release's `extra/`.
+External (not in-tree) modules for the nio host kernel. `cargo xtask host-kernel` builds exactly the ones listed in
+`EXTERNAL_MODULES` (mothershipOS `xtask/src/boot.rs`), each `<name>.c` with its `<name>*.h`, into `extra/`; a file
+here is not built just because it exists. They ship with the kernel in the boot image's initramfs. Our own drivers
+are kernel patches (`../patches`, with Kconfig and the config fragment); work in progress lives in `../wip/` and is
+never built.
 
 | Module | Source |
 |---|---|
-| `aw882xx_nio` | mothershipOS: the Awinic speaker amplifiers |
 | `v4l2loopback` | upstream v4l2loopback 0.15.3 as Ubuntu ships it (source package `v4l2loopback_0.15.3-1ubuntu2`, Debian patches applied), GPL-2.0. The cameras' processed frames for VMs (`mship.camera`). One change (marked mothershipOS): `VIDIOC_DQBUF` accepts `memory` 0 as MMAP, as vb2 drivers do (crosvm's V4L2 proxy dequeues that way) |
 
 v4l2loopback files as shipped (sha256): `v4l2loopback.c` 33ff2c271c9676b7ae694a9202a50fc0acf73f41c7bb4e874722250fefe8320a,

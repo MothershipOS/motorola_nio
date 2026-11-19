@@ -1,0 +1,7 @@
+{
+  "speaker": "alsa_output.platform-sound.HiFi__Speaker__sink",
+  "earpiece": "alsa_output.platform-sound.HiFi__Earpiece__sink",
+  "headphones": "alsa_output.platform-sound.HiFi__Headphones__sink",
+  "mic": "alsa_input.platform-sound.HiFi__Mic__source",
+  "headset_mic": "alsa_input.platform-sound.HiFi__Headset_Mic__source"
+}

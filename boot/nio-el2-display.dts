@@ -794,7 +794,7 @@
 	};
 };
 
-// Audio DSP (ADSP / LPASS Q6): stock modem-partition image /image/adsp.mdt + adsp.b00-b18 (ports/nio/firmware/nio-adsp),
+// Audio DSP (ADSP / LPASS Q6): stock modem-partition image /image/adsp.mdt + adsp.b00-b18 (firmware/nio-adsp),
 // PAS-authenticated by TZ (EL2 SHM bridge in mdt_loader, patch 0003). APR services (q6core/afe/asm/adm) and
 // fastrpc come from the base sm8250 node.
 &{/soc@0/remoteproc@17300000} {
@@ -849,21 +849,22 @@
 		sck { pins = "gpio133"; function = "mi2s2_sck"; drive-strength = <8>; bias-disable; };
 		ws { pins = "gpio135"; function = "mi2s2_ws"; drive-strength = <8>; bias-disable; };
 		sd1 { pins = "gpio137"; function = "mi2s2_data1"; drive-strength = <8>; bias-disable; };
-		sd0 { pins = "gpio136"; function = "mi2s2_data0"; drive-strength = <8>; bias-disable; };	/* amp V/I out */
+		sd0 { pins = "gpio134"; function = "mi2s2_data0"; drive-strength = <8>; bias-disable; };	/* amp V/I out */
 	};
 };
 
 &{/soc@0/geniqup@8c0000/i2c@884000} {
 	nio_speaker: speaker@34 {
-		compatible = "mothership,nio-aw882xx";
+		compatible = "awinic,aw882xx";
 		reg = <0x34>;
+		firmware-name = "qcom/sm8250/nio/aw882xx_spk_reg.bin";
 		reset-gpios = <&{/soc@0/pinctrl@f100000} 139 1>;
 		#sound-dai-cells = <0>;
 	};
 };
 
 // Speaker protection = Awinic SKT inside the stock ADSP firmware (modules 0x10013D00/01), configured as
-// the stock ACDB does (ports/nio/rootfs/audio/acdb_extract.py): custom topologies registered via
+// the stock ACDB does (archive/prototypes/audio/acdb_extract.py): custom topologies registered via
 // AVCS, speaker port topology 0x1000FF01 + tuning + calibrated Re (persist aw_cali.bin), V/I feedback
 // port TERT_MI2S_TX (SD0, 2ch S32) with topology 0x1000FF00, AFE feedback path TX -> RX.
 &{/soc@0/remoteproc@17300000/glink-edge/apr/service@3} {
@@ -890,6 +891,79 @@
 &{/soc@0/remoteproc@17300000/glink-edge/apr/service@7/dais} {
 	dai@0 { reg = <0>; };					/* MultiMedia1: speaker */
 	dai@1 { reg = <1>; };					/* MultiMedia2: DisplayPort */
+	dai@2 { reg = <2>; };					/* MultiMedia3: earpiece */
+	dai@3 { reg = <3>; };					/* MultiMedia4: microphones (capture) */
+};
+
+/*
+ * mic bias supply (as sm8250-mtp): BOB on PM8150L. Always on: BOB is also the input of PMIC regulators (MTP: the
+ * LDO banks and an SMPS) whose supply links this DT does not describe; as an unclaimed regulator the kernel switched
+ * it off 30 s into boot (unused-regulator cleanup) and USB and Wi-Fi lost power (2026-11-18).
+ */
+&{/soc@0/rsc@18200000/regulators-1} {
+	nio_vreg_bob: bob {
+		regulator-name = "vreg_bob";
+		regulator-min-microvolt = <3008000>;
+		regulator-max-microvolt = <4000000>;
+		regulator-initial-mode = <2>;		/* RPMH_REGULATOR_MODE_AUTO */
+		regulator-always-on;
+	};
+};
+
+/* ---- Earpiece: WCD9380 EAR output, as stock (mixer_paths "handset": RX_CDC_DMA_RX_0 -> RX macro -> SoundWire ->
+ * WCD938x EAR) and as sm8250-mtp: Q6 AFE RX_CODEC_DMA_RX_0 -> LPASS RX macro -> RX SoundWire (soundwire@3210000)
+ * -> WCD938x RX device; the TX device on the TX SoundWire is needed for the codec to bind. Reset tlmm 32, 1.8 V
+ * supplies from S4A (stock kona: same pin and supplies). Microphones: WCD938x ADCs -> TX SoundWire -> TX macro ->
+ * Q6 AFE TX_CODEC_DMA_TX_3; mic bias from BOB at 2.8 V (stock qcom,cdc-micbias*-mv = 2800). */
+&{/soc@0/rxmacro@3200000} {
+	status = "okay";
+};
+
+&{/soc@0/soundwire@3210000} {
+	status = "okay";
+
+	nio_wcd_rx: wcd9380-rx@0,4 {
+		compatible = "sdw20217010d00";
+		reg = <0 4>;
+		qcom,rx-port-mapping = <1 2 3 4 5>;
+	};
+};
+
+&{/soc@0/txmacro@3220000} {
+	status = "okay";
+};
+
+&{/soc@0/soundwire@3230000} {
+	status = "okay";
+
+	nio_wcd_tx: wcd9380-tx@0,3 {
+		compatible = "sdw20217010d00";
+		reg = <0 3>;
+		qcom,tx-port-mapping = <2 3 4 5>;
+	};
+};
+
+/ {
+	nio_wcd938x: audio-codec {
+		compatible = "qcom,wcd9380-codec";
+		reset-gpios = <&{/soc@0/pinctrl@f100000} 32 1>;
+		vdd-buck-supply = <&vreg_s4a_1p8>;
+		vdd-rxtx-supply = <&vreg_s4a_1p8>;
+		vdd-io-supply = <&vreg_s4a_1p8>;
+		vdd-mic-bias-supply = <&nio_vreg_bob>;
+		qcom,micbias1-microvolt = <2800000>;
+		qcom,micbias2-microvolt = <2800000>;
+		qcom,micbias3-microvolt = <2800000>;
+		qcom,micbias4-microvolt = <2800000>;
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+		/* headset detection window for the 2.8 V mic bias: stock nio qcom,msm-mbhc-hs-mic-max/min-threshold-mv
+		 * 2700/116 (sm8250-mtp's 1700000/50000 are for 1.8 V: a real headset read as a cross connection) */
+		qcom,mbhc-headset-vthreshold-microvolt = <2700000>;
+		qcom,mbhc-headphone-vthreshold-microvolt = <116000>;
+		qcom,rx-device = <&nio_wcd_rx>;
+		qcom,tx-device = <&nio_wcd_tx>;
+		#sound-dai-cells = <1>;
+	};
 };
 
 / {
@@ -899,8 +973,18 @@
 		mothership,tert-mi2s-s32-mono;		/* stock framing: S32 mono speaker, 64fs */
 		pinctrl-names = "default";
 		pinctrl-0 = <&nio_tert_mi2s>;
-		widgets = "Speaker", "Speaker";
-		audio-routing = "Speaker", "Speaker Output";
+		widgets = "Speaker", "Speaker", "Speaker", "Earpiece";
+		/* mics as stock nio (kona-nio-audio-overlay: AMIC1..4 on MIC BIAS1..4): AMIC3 = main (bottom) mic,
+		 * AMIC1 = second mic, AMIC2 = headset mic; the WCD ADCs feed the TX macro's SoundWire inputs */
+		audio-routing = "Speaker", "Speaker Output", "Earpiece", "EAR",
+			"AMIC1", "MIC BIAS1",
+			"AMIC2", "MIC BIAS2",
+			"AMIC3", "MIC BIAS3",
+			"AMIC4", "MIC BIAS4",
+			"TX SWR_ADC0", "ADC1_OUTPUT",
+			"TX SWR_ADC1", "ADC2_OUTPUT",
+			"TX SWR_ADC2", "ADC3_OUTPUT",
+			"TX SWR_ADC3", "ADC4_OUTPUT";
 
 		/* front end first: q6asm-dai must probe before q6routing adds its routes */
 		mm1-link {
@@ -913,11 +997,37 @@
 			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@7/dais} 1>; };
 		};
 
+		mm3-link {
+			link-name = "MultiMedia3";
+			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@7/dais} 2>; };
+		};
+
+		mm4-link {
+			link-name = "MultiMedia4";
+			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@7/dais} 3>; };
+		};
+
 		speaker-link {
 			link-name = "Nio Speaker";
 			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@4/dais} 20>; };
 			platform { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@8/routing}>; };
 			codec { sound-dai = <&nio_speaker>; };
+		};
+
+		/* earpiece (as sm8250-mtp "WCD Playback"): MultiMedia3 -> "RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia3" */
+		earpiece-link {
+			link-name = "WCD Playback";
+			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@4/dais} 113>; };
+			platform { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@8/routing}>; };
+			codec { sound-dai = <&nio_wcd938x 0>, <&{/soc@0/soundwire@3210000} 0>, <&{/soc@0/rxmacro@3200000} 0>; };
+		};
+
+		/* microphones (as sm8250-mtp "WCD Capture"): Q6 AFE TX_CODEC_DMA_TX_3 (120) -> "MultiMedia4 Mixer TX_CODEC_DMA_TX_3" */
+		mic-link {
+			link-name = "WCD Capture";
+			cpu { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@4/dais} 120>; };
+			platform { sound-dai = <&{/soc@0/remoteproc@17300000/glink-edge/apr/service@8/routing}>; };
+			codec { sound-dai = <&nio_wcd938x 1>, <&{/soc@0/soundwire@3230000} 0>, <&{/soc@0/txmacro@3220000} 0>; };
 		};
 
 		/* USB-C DisplayPort audio (as qcm6490-fairphone-fp5): Q6 AFE DISPLAY_PORT_RX (104) -> the DP controller's
@@ -1077,8 +1187,8 @@
 };
 
 /* Hardware video decode at EL2 without QHEE: non-secure (no-TZ) bring-up, as the &venus stanza of
- * ports/nio/kernel/dts/sm8250-motorola-nio.dts. The video-firmware subnode makes the venus driver load the
- * firmware itself and skip TZ's secure-SID step (unreachable from our EL2; ports/nio/docs/video.md). The firmware
+ * kernel/dts/sm8250-motorola-nio.dts. The video-firmware subnode makes the venus driver load the
+ * firmware itself and skip TZ's secure-SID step (unreachable from our EL2; docs/video.md). The firmware
  * (upstream non-secure iris2, linux-firmware qcom/vpu-1.0) is in the initramfs as venus-vpu.mbn. Its SMMU streams
  * are {0x2102, 0x2502}: SID 0x2102 mask 0x400. */
 &{/soc@0/video-codec@aa00000} {
@@ -1126,5 +1236,15 @@
 	modem@0 {
 		compatible = "pci17cb,306", "qcom,ext-sdx55m";
 		reg = <0x10000 0x0 0x0 0x0 0x0>;
+	};
+};
+
+// mothershipOS: FPC fingerprint sensor transport (motorola_nio/docs/fingerprint.md).
+// Minimal node for the TA-load bring-up test: loading/messaging the TA needs no
+// sensor rail, so power/reset/IRQ are added later (fpc1541_tee makes them optional).
+&{/soc@0} {
+	fingerprint {
+		compatible = "motorola,fpc1541-tee";
+		status = "okay";
 	};
 };
