@@ -207,6 +207,20 @@
 
 /* ---- Camera stage 1: power + identify the main rear sensor (OV64B, stock cam-sensor@0) ---- */
 &{/soc@0/pinctrl@f100000} {
+	laser_xshut: laser-xshut-state {		/* VL53L1 XSHUT (stock laser_xsdn_active) */
+		pins = "gpio158";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	ring_flash_pins: ring-flash-state {		/* ring flash VIN EN, WLED_CAM_EN (stock) */
+		pins = "gpio10", "gpio22";
+		function = "gpio";
+		drive-strength = <2>;
+		output-low;
+	};
+
 	cam_ldo_cs: cam-ldo-cs-state {			/* WL2864C chip select (stock semi,cs-gpios) */
 		pins = "gpio100";
 		function = "gpio";
@@ -324,6 +338,11 @@
 				regulator-min-microvolt = <2800000>;
 				regulator-max-microvolt = <2800000>;
 			};
+			tof_avdd: ldo6 {		/* stock tof_avdd_ldo: the laser ranger */
+				regulator-name = "tof_avdd_2p8";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
 			cam_dovdd: ldo7 {
 				regulator-name = "cam_dovdd_1p8";
 				regulator-min-microvolt = <1800000>;
@@ -351,6 +370,7 @@
 		dovdd-supply = <&cam_dovdd>;
 		avdd-supply = <&cam0_avdd>;
 		dvdd-supply = <&cam0_dvdd>;
+		lens-focus = <&vcm_main>;
 		rotation = <90>;			/* stock sensor-position-roll */
 		orientation = <1>;			/* back (stock yaw 180) */
 
@@ -361,6 +381,13 @@
 				remote-endpoint = <&csiphy2_in>;
 			};
 		};
+	};
+
+	vcm_main: lens@c {			/* AF actuator, Giantec GT9767 (motvcm, patch 0033) */
+		compatible = "giantec,gt9767";
+		reg = <0x0c>;
+		vdd-supply = <&cam0_vaf>;	/* stock cam_main_uw_afvdd_ldo, shared with the ultrawide's */
+		vio-supply = <&cam_dovdd>;
 	};
 };
 
@@ -380,7 +407,9 @@
 		dovdd-supply = <&cam_dovdd>;
 		avdd-supply = <&cam_avdd>;
 		dvdd-supply = <&cam_dvdd>;
-		rotation = <0>;				/* stock sensor-position-roll */
+		rotation = <270>;			/* mounted like the back sensors (90), seen from the front:
+							 * 270 (the stock roll 0 is not this convention; with 0
+							 * selfies are rotated by 90 degrees) */
 		orientation = <0>;			/* front */
 
 		port {
@@ -403,7 +432,7 @@
 		dovdd-supply = <&cam_dovdd>;
 		avdd-supply = <&cam_avdd>;
 		dvdd-supply = <&cam_dvdd>;
-		rotation = <0>;
+		rotation = <270>;			/* as the front camera */
 		orientation = <0>;
 
 		port {
@@ -435,6 +464,7 @@
 		dovdd-supply = <&cam_dovdd>;
 		avdd-supply = <&cam_avdd>;
 		dvdd-supply = <&cam_dvdd>;
+		lens-focus = <&vcm_uw>;
 		rotation = <90>;
 		orientation = <1>;			/* back */
 
@@ -445,6 +475,13 @@
 				remote-endpoint = <&csiphy3_in>;
 			};
 		};
+	};
+
+	vcm_uw: lens@c {			/* AF actuator, Giantec GT9772 (motvcm, patch 0033) */
+		compatible = "giantec,gt9772";
+		reg = <0x0c>;
+		vdd-supply = <&cam0_vaf>;
+		vio-supply = <&cam_dovdd>;
 	};
 
 	camera@3d {				/* rear depth, OV02B1B, monochrome (stock cam-sensor@3) */
@@ -805,6 +842,17 @@
 	iommus = <&{/soc@0/iommu@15000000} 0x1800 0x0>;
 };
 
+// Sensor DSP (SLPI / SSC Q6): stock modem-partition image /image/slpi.mdt + slpi.b00-b20 (firmware/nio-slpi). The
+// sensors (IMU, magnetometer, proximity/light) hang off its own buses; Linux reaches them through the SSC's QMI
+// sensor service (QRTR) and serves its files over FastRPC (sdsp): mship-sensors attaches the file server once the
+// DSP is up (and restarts it when the server goes away). QHEE's SSC clock/boot-vector bring-up is in
+// qcom_q6v5_pas (patch 0032); its Q6 fetches as SIDs 0x540 (mask 0x20) and 0x56b: identity domain.
+&{/soc@0/remoteproc@5c00000} {
+	status = "okay";
+	firmware-name = "qcom/sm8250/nio/slpi.mdt";
+	iommus = <&{/soc@0/iommu@15000000} 0x0540 0x20>, <&{/soc@0/iommu@15000000} 0x056b 0x0>;
+};
+
 // EL2 replacement for QHEE's boot-time memory sharing (TZ MEM_ASSIGN, recovered in archive/qhee-analysis:
 // reports/qhee-offline/smem-partition-contracts.json, test_smem_assign.py, test_init_assign.py,
 // tz-channel ledgers). qcom_scm replays these at probe when Linux runs at EL2 (patch 0011).
@@ -819,7 +867,7 @@
 			qcom,vmid-perms = <3 4>, <6 4>, <5 4>, <30 4>, <27 4>, <4 4>, <40 4>, <26 4>; };
 		smem-p-adsp { reg = <0 0x80acf000 0 0x30000>; qcom,vmid-perms = <3 6>, <6 6>; };
 		smem-p-cdsp { status = "disabled"; reg = <0 0x80aaf000 0 0x20000>; qcom,vmid-perms = <3 6>, <30 6>; };
-		smem-p-slpi { status = "disabled"; reg = <0 0x80a7f000 0 0x30000>; qcom,vmid-perms = <3 6>, <5 6>; };
+		smem-p-slpi { reg = <0 0x80a7f000 0 0x30000>; qcom,vmid-perms = <3 6>, <5 6>; };
 		smem-p-adsp-slpi { reg = <0 0x80a73000 0 0xc000>; qcom,vmid-perms = <3 4>, <6 6>, <5 6>; };
 		smem-p-27 { status = "disabled"; reg = <0 0x80a6b000 0 0x8000>; qcom,vmid-perms = <3 6>, <27 6>; };
 		smem-p-1-26 { status = "disabled"; reg = <0 0x80a67000 0 0x4000>; qcom,vmid-perms = <3 4>, <1 6>, <26 6>; };
@@ -836,9 +884,9 @@
 	};
 };
 
-// QHEE also shares CMD-DB read-only with the ADSP before the TZ SHM bridge is enabled (after that TZ
-// rejects it). The ADSP reads it at boot; without it the DSP dies on its first CMD-DB access.
-&{/firmware/scm} { mothership,el2-cmdb-share-adsp; };
+// QHEE also shares CMD-DB read-only with the ADSP and the SLPI before the TZ SHM bridge is enabled (after that TZ
+// rejects it). They read it at boot; without it a DSP dies on its first CMD-DB access.
+&{/firmware/scm} { mothership,el2-cmdb-share-adsp; mothership,el2-cmdb-share-slpi; };
 
 // ---- Built-in speaker (2026-10-12) ----
 // Awinic AW882xx (chip 0x1852) smart PA on i2c15@0x34, reset gpio139 (active low), fed by the ADSP AFE
@@ -1246,5 +1294,52 @@
 	fingerprint {
 		compatible = "motorola,fpc1541-tee";
 		status = "okay";
+	};
+};
+
+/* Laser autofocus ranger: ST VL53L1 on QUP2 SE2 (i2c16, gpio48/49) @0x29 (vl53l1-i2c, patch 0034) */
+&{/soc@0/geniqup@8c0000/i2c@888000} {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	tof@29 {
+		compatible = "st,vl53l1x";
+		reg = <0x29>;
+		vdd-supply = <&tof_avdd>;
+		reset-gpios = <&{/soc@0/pinctrl@f100000} 158 0>;	/* XSHUT, high = on */
+		pinctrl-names = "default";
+		pinctrl-0 = <&laser_xshut>;
+	};
+};
+
+/* Ring flash around the rear ultrawide (macro) camera: two enables (stock ring_flash_vin_en gpio10, WLED_CAM_EN
+ * gpio22), as an LED (leds-regulator) behind them */
+/ {
+	ring_flash_vin: regulator-ring-flash-vin {
+		compatible = "regulator-fixed";
+		regulator-name = "ring_flash_vin";
+		gpio = <&{/soc@0/pinctrl@f100000} 10 0>;
+		enable-active-high;
+		startup-delay-us = <233>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ring_flash_pins>;
+	};
+
+	ring_flash_en: regulator-ring-flash-en {
+		compatible = "regulator-fixed";
+		regulator-name = "ring_flash_en";
+		gpio = <&{/soc@0/pinctrl@f100000} 22 0>;
+		enable-active-high;
+		startup-delay-us = <233>;
+		vin-supply = <&ring_flash_vin>;
+	};
+
+	led-ring-flash {
+		compatible = "regulator-led";
+		vled-supply = <&ring_flash_en>;
+		label = "white:ring";
+		function = "flash";
+		color = <0>;		/* LED_COLOR_ID_WHITE */
 	};
 };

@@ -1,5 +1,8 @@
 # Boot chain: u-boot as the hypervisor, Linux at EL2, persistent root
 
+**Works:** u-boot in hyp_b at EL2, the FIT from boot_b, Linux 6.18 at EL2 with KVM (VHE), mship-init with a boot
+counter and RAM-host fallback, the persistent root `mship-root`, FIT install from the running phone, EDL recovery.
+
 ```
 PBL -> XBL -> TZ -> hyp_b = u-boot (EL2) -> FIT from boot_b -> Linux 6.18 at EL2 (KVM, VHE)
      -> initramfs (mship-init) -> switch_root to mship-root (systemd)
@@ -17,11 +20,13 @@ on this unit. Rules for working on the phone (flashing approval, recovery) are i
 | `hyp_b` | LUN5, LBA 1184, 2048 sectors (8 MiB) | u-boot as an MBN hyp image |
 | `boot_b` | LUN5, LBA 137440, 24576 sectors (96 MiB) | the FIT (`cargo xtask fit`) |
 | `mship-root` | sde25, 8 GiB, ext4 `LABEL=mship-root` | host root (Ubuntu 26.04 base + systemd), `/` |
-| `mship-data` | sde27, ext4 `LABEL=mship-data` | `/var/lib/mothership` (VMs, settings, swap file) |
+| `mship-data` | sde27, 101 GiB, ext4 `LABEL=mship-data` | `/var/lib/mothership` (VMs, settings, swap file) |
 
-`mship-root` was carved out of `super` (12 GiB -> 8 GiB) and `mship-data` is the old userdata (grown to 101 GiB).
-Vendor partitions inside `super` stay readable: [`lpdump.py`](../archive/prototypes/backup/lpdump.py) parses the LP
-metadata, then `losetup -r -o <offset>` + `mount -o ro,noload`.
+`mship-root` (8 GiB) takes the place of the stock `super` partition (there is no `super` partition); `mship-data` is the
+stock userdata partition (GPT label still `userdata`), grown.
+The stock `super` contents (system, vendor) are not on the phone. A stock super image is readable with
+[`lpdump.py`](../archive/prototypes/backup/lpdump.py) (parses the LP metadata), then `losetup -r -o <offset>` +
+`mount -o ro,noload`.
 
 ## u-boot (hyp_b)
 
@@ -29,7 +34,7 @@ metadata, then `losetup -r -o <offset>` + `mount -o ro,noload`.
   qcom-phone.config`, plus `CONFIG_ARMV8_SWITCH_TO_EL1=n` (Linux enters at EL2) and `CONFIG_QCOM_HYP_SMMU=y`.
   SM8250 clocks and pinctrl are upstream.
 - Local changes in [`boot/nio-uboot-local.patch`](../boot/nio-uboot-local.patch):
-  - `board.c`: at EL2 TZ passes no DTB, so u-boot uses its built-in control DTB (the default one was
+  - `board.c`: at EL2 TZ passes no DTB, so u-boot uses its built-in control DTB (the default one is
     `sdm845-db845c`, the wrong SoC). Built in with `EXT_DTB=`: `boot/nio-hyp-ufs.dts`. Its `/memory` holds the real ranges, since no ABL fills them in:
     `0x80000000+0x3b800000`, `0xc0000000+0xc0000000`, `0x180000000+0x100000000`.
   - `qcom-phone.env`: `bootcmd` runs `ufs init; scsi scan`, finds `boot_b` on a SCSI device, `scsi read` to
@@ -39,6 +44,7 @@ metadata, then `losetup -r -o <offset>` + `mount -o ro,noload`.
   - `mkmbn.py`: an `sm8250` hyp entry (load/entry `0x80040000`, MBN v6, sw_id `0x15` = hyp), matching stock QHEE.
   - `arch_preboot_os()`: tells TZ where the QSEE secure-app region is (stock `0x82400000 + 0x3a00000`), as stock
     ABL does, so runtime Trusted Apps can start ([fingerprint.md](fingerprint.md)). `qsee_notify=0` in the env skips it.
+- u-boot's env is compiled in (ENV_IS_NOWHERE): any u-boot change is an EDL reflash.
 - Flashing hyp_b: fastboot refuses a non-stock hyp ("Preflash validation failed"); write it over EDL:
   `mship-dev edl --loader prog_firehose_ddr_SM8250.elf --program 5 1184 <sectors> <padded mbn>`. The digest is
   read back. The image hyp_b holds is kept as `boot/u-boot-hyp.padded.img` (untracked); keep only that one. Stock hyp back: `mship-dev edl --loader <firehose> --restore-hyp-b <stock hyp_b.img> --commit`.
@@ -50,9 +56,9 @@ metadata, then `losetup -r -o <offset>` + `mount -o ro,noload`.
 
 - [`boot/nio-el2.its`](../boot/nio-el2.its): kernel load/entry `0xa0000000`, fdt `0xa4000000`, ramdisk
   `0xa4200000`, all in free DRAM (`0x9e400000-0xaef9b800`).
-- **Never put FIT load addresses inside a `no-map` reserved range of the DT.** The first FIT used `0x81000000`
-  (inside `0x80b00000-0x85e00000`, TZ/QTEE, XPU-protected) and `0x88000000` (inside `memory@87800000`): the copy
-  stalls the bus, the watchdog fires and the phone ends in EDL. Check the DT before choosing addresses.
+- **Never put FIT load addresses inside a `no-map` reserved range of the DT** (e.g. `0x80b00000-0x85e00000`,
+  TZ/QTEE, XPU-protected, or `memory@87800000`): the copy stalls the bus, the watchdog fires and the phone ends in
+  EDL. Check the DT before choosing addresses.
 - Built in `mothershipOS/` (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
   - `cargo xtask host-kernel`: pristine 6.18 LTS (`kernel/sources.lock.json`) + `kernel/patches`, the arm64 defconfig
     trimmed to Qualcomm plus `kernel/configs/nio-host.config`; zstd-compressed modules, plus the external modules
@@ -71,9 +77,8 @@ metadata, then `losetup -r -o <offset>` + `mount -o ro,noload`.
   [`unbrick/`](../unbrick/).
 - **Kernel and modules travel together.** The modules are in the FIT's initramfs; mship-init mounts them (tmpfs,
   read-only) on the root's `/usr/lib/modules/<release>` before switching root (`MODULES <release> (from the boot
-  image)` in the kernel log). Nothing on mship-root can go stale: the root disk's directory is only a mount point.
-  (Before 2026-11-18 modules lived on the root disk and a FIT-only flash after a config change left old modules
-  there: oops, three unfinished boots, RAM host.)
+  image)` in the kernel log). The root disk's directory is only a mount point, so nothing on mship-root can go
+  stale.
 
 ## Initramfs: mship-init
 
@@ -100,8 +105,8 @@ tarball (`mship-system install`, see dev-workflow.md). The clock comes from the 
 
 - KVM runs in VHE mode. The DT has no GICV region, so there is no GICv2 emulation; guests use GICv3.
 - The UART (uart12 @ `0xa90000`, 115200 8N1) shows XBL, u-boot and Linux: [tools/uart](../tools/uart/README.md).
-- ABL path (EL1: ABL boots u-boot as a "kernel", used only for the first u-boot bring-up): boot image v2 with an
-  **empty** cmdline (a non-empty one trips ABL's SafeString assert). On that path u-boot's early debug UART prints
-  nothing after ExitBootServices; bisect with `reset_cpu()` and watch for the clean reset instead.
+- ABL path (EL1: ABL boots u-boot as a "kernel"; only for u-boot bring-up): boot image v2 with an **empty** cmdline
+  (a non-empty one trips ABL's SafeString assert). On that path u-boot's early debug UART prints nothing after
+  ExitBootServices; bisect with `reset_cpu()` and watch for the clean reset instead.
 - Backups of the stock partitions (both slots, GPT, hyp) are on the NAS (`<nas>:<backups>/mothershipOS-backups/`,
   see dev-workflow.md); the EDL recovery set is in `unbrick/images/` (local).

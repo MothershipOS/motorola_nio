@@ -1,0 +1,12 @@
+{
+  "_comment": "mship-sensors on the nio: the SLPI's sensor process (Qualcomm SEE). Its files come from the stock dsp_a and persist partitions (copied once, mounted read-only); the registry is a writable copy. motorola_nio/docs/sensors.md",
+  "remoteproc": "slpi",
+  "fastrpc": "/dev/fastrpc-sdsp",
+  "dsp": "sdsp",
+  "dsp_partition": "dsp_a",
+  "persist_partition": "persist",
+  "registry_overrides": {
+    "sns_dynamic_sensors": "{\"sns_dynamic_sensors\":{\"owner\":\"sns_dynamic_sensors\"}}"
+  },
+  "_registry_overrides": "sns_dynamic_sensors: without wigig_sensing.so / sns_bring_to_ear.so (with them the sensor process dies ~20 s after start: 'SEE Sensor exceeded processing time limit'; the nio has no WiGig)"
+}

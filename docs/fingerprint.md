@@ -1,13 +1,26 @@
 # Fingerprint (FPC1541, behind TrustZone)
 
+**Works (driver loaded by hand with insmod):** the vendor TA loads and answers at EL2, the sensor initialises over
+SPI, live captures work, an enrol collects all its samples.
+
+**Broken:** loading `fpc1541_tee` breaks the speaker (no TERT_MI2S bit clock after its QUP firmware auth/reset; see
+[audio.md](audio.md) Traps). The driver is in `kernel/wip` and not built until that is fixed.
+
+**Not implemented:**
+- Template persistence, identify, HAT for Android keystore: the TA stores a template only with an Android
+  HardwareAuthToken, which needs the gatekeeper/keymaster identity (1.x).
+- Host service (`mship-fpd` or in mship-devices) owning `/dev/fpc_tee`, and the guest side (Android HAL, Linux
+  fprintd driver) speaking mship.fingerprint.
+- The driver built into the host kernel image, and the full DT node (rail, reset, IRQ, pin states) instead of the
+  fallbacks.
+
+**Needs work:** unverified which of the cmnlib / cmnlib64 / keymaster loads the TA really needs (all three are in
+the working sequence; keymaster will be needed for the HAT). `fpc-test` describes only the load flow: align it with
+`fptool` or drop it.
+
 The sensor is an FPC1541 (FPC's TAC SDK; the stock TA calls itself `1541s_lenovo_nairobi`, and
 `persist/fps/last_vendor_id` reads `fpc`). The stock DT also lists an `egistec,et516` alternative; this phone is the
 FPC variant.
-
-State (2026-11-15): the hardware and secure-app side works at EL2. The vendor TA loads and answers, the sensor
-initialises over SPI, live captures work, and an enrol collects all its samples. A template can't be stored yet:
-the TA wants an Android HardwareAuthToken for that, which is deferred to 1.x (see Decisions). The driver is
-insmod-only; nothing is flashed or committed for it.
 
 ## How it fits together
 
@@ -28,9 +41,9 @@ nothing here weakens that.
 |---|---|---|
 | QSEECOM app load/unload in `qcom_scm` | `kernel/patches/0029-firmware-qcom-scm-qseecom-app-load.patch` | works |
 | QSEECOM calls with x7 = HLOS at EL2 | `kernel/patches/0030-qcom-scm-el2-qseecom-hlos-client.patch` | works |
-| `/dev/fpc_tee` transport | `kernel/wip/fpc1541_tee.c`, `.h` (not built until the audio conflict is fixed) | works, insmod only |
-| DT node (minimal) | `boot/nio-el2-display.dts` (`fingerprint`, `motorola,fpc1541-tee`) | flashed |
-| Secure-app region notify | u-boot `arch_preboot_os()` in `boot/nio-uboot-local.patch` | flashed (`boot/u-boot-hyp.padded.img`) |
+| `/dev/fpc_tee` transport | `kernel/wip/fpc1541_tee.c`, `.h` (not built: audio conflict) | works, insmod only |
+| DT node (minimal) | `boot/nio-el2-display.dts` (`fingerprint`, `motorola,fpc1541-tee`) | in the board DT |
+| Secure-app region notify | u-boot `arch_preboot_os()` in `boot/nio-uboot-local.patch` | in hyp_b (`boot/u-boot-hyp.padded.img`) |
 | Bring-up client | `archive/prototypes/fptool.c` | works |
 | Load-path test tool | mothershipOS `crates/mship-devices/src/bin/fpc_test.rs` (`fpc-test`) | early tool |
 | Contract | [mship.fingerprint-1.md](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.fingerprint-1.md) (1.0 = non-crypto unlock) | written |
@@ -45,9 +58,9 @@ Firmware (proprietary, local only, from the `modem_a` partition): the TA `fpctza
 `/lib/firmware/fpctzfingerprint.*` (the loader asks for that name), cmnlib64 and keymaster as `<name>.mbn`, and
 `qcom/sm8250/nio/qupv3fw.elf` (from the `qupfw` partition).
 
-## What made it work
+## Requirements at EL2
 
-Our chain (XBL -> TZ -> u-boot@EL2 -> Linux) skips QHEE and UEFI/ABL. UEFI normally does the QSEECOM setup and loads
+The chain (XBL -> TZ -> u-boot@EL2 -> Linux) skips QHEE and UEFI/ABL. UEFI normally does the QSEECOM setup and loads
 the QUP firmware; three things replace it:
 
 1. **Secure-app region notify, from u-boot.** UEFI's `LoadSecureApps` (TzDxe) announces the relocatable app region
@@ -58,8 +71,7 @@ the QUP firmware; three things replace it:
 2. **The A6 resume token.** Yielding QSEE calls are preempted by normal-world IRQs: TZ returns a0 = INTERRUPTED (1),
    a1 = resume id, and a session token in **x6**. The resume must pass x6 back (`ARM_SMCCC_QUIRK_QCOM_A6`, as
    mainline `qcom_scm-smc.c`). The driver's raw calls go through `fpc_smc()` with that quirk. Without it APP_START
-   failed at random points (TZ logged the resume as a failed SMC32 call `70020a 3`) and was long mistaken for a
-   QHEE memory-protection wall.
+   fails at random points (TZ logs the resume as a failed SMC32 call `70020a 3`).
 3. **QUP firmware PIL, pas 19.** UEFI's GpiDxe loads `qupv3fw.elf` through TZ PAS, and TZ then programs the
    protocol firmware of the serial engines it owns, SE14 included. Without it the TA's SPI never clocks the sensor
    (sensor_init -1, gpio23 stays high). The driver does it at probe (`qup_pil`, default on): `qcom_mdt_load` into a
@@ -67,7 +79,7 @@ the QUP firmware; three things replace it:
    touch spi13, i2c15) keep working.
 
 Also needed: patch 0030 (x7 = HLOS for QSEECOM owners at EL2, as patch 0011 for MEM_ASSIGN; with x7 = 0 every app
-call returned -EINVAL), and patch 0029 sizes the image buffer and SHM bridge as `PAGE_ALIGN(mdt_len + img_len)`
+call returns -EINVAL), and patch 0029 sizes the image buffer and SHM bridge as `PAGE_ALIGN(mdt_len + img_len)`
 (TZ range-checks `[pa, pa + mdt_len + img_len)`).
 
 ### SCM calls (from UEFI ScmDxe/TzDxe)
@@ -117,55 +129,37 @@ fptool info        # build_info: JSON with FPC_BUILD_TYPE, date 2020-06-24; then
 fptool enrol       # counts "remaining" down to 0 over ~20 touches; end_enrol then fails (HAT, see below)
 fptool raw <group> <cmd> [words] | identify | test | talog
 ```
-Expected today: `APP_MGR cmd 1: a0 0`, app id 1; sensor_init, bio_init, set_gid, load_empty_db and finger ids return
-0; `end_enrol` / authorize_enrol fail with FPC_ERROR_STATE or token errors; identify returns a TA state error.
+Expected: `APP_MGR cmd 1: a0 0`, app id 1; sensor_init, bio_init, set_gid, load_empty_db and finger ids return 0;
+`end_enrol` / authorize_enrol fail with FPC_ERROR_STATE or token errors; identify returns a TA state error.
 
-## Decisions
+## Rules
 
-- **Path B (own normal-world driver over SPI) is closed.** `archive/prototypes/qupprobe.c` enables the GCC clocks of
-  the TZ-reserved SEs (SE0 0x980000 and SE14 0x880000: all enable fine) and the first GENI register read resets the
-  phone, every time. Both are XPU-protected by TZ's signed devcfg; Linux can't reclaim them.
-- **Template persistence needs the Android HardwareAuthToken: deferred to 1.x.** The TA stores a template only
-  after an authorized enrol: the HAL passes a `hw_auth_token_t` that gatekeeper + keymaster HMAC with a key shared in
-  the secure world. Doing it properly means standing up the gatekeeper/keymaster identity. **Never forge or guess the
-  token** (that bypasses the matcher's own binding, and a guessed-key HMAC is refused anyway). mship.fingerprint 1.0
-  is a non-crypto unlock.
+- **No normal-world SPI driver.** The TZ-reserved SEs (SE0 0x980000 and SE14 0x880000) are XPU-protected by TZ's
+  signed devcfg; Linux can't reclaim them. Their GCC clocks enable fine, but the first GENI register read resets the
+  phone (`archive/prototypes/qupprobe.c`).
+- **Template persistence needs the Android HardwareAuthToken.** The TA stores a template only after an authorized
+  enrol: the HAL passes a `hw_auth_token_t` that gatekeeper + keymaster HMAC with a key shared in the secure world.
+  Doing it properly means standing up the gatekeeper/keymaster identity. **Never forge or guess the token** (that
+  bypasses the matcher's own binding, and a guessed-key HMAC is refused anyway). mship.fingerprint 1.0 is a
+  non-crypto unlock.
+- Don't disassemble or RE the TZ image.
 
-## Traps (each one reset the phone or killed the TA)
+## Traps (each one resets the phone or kills the TA)
 
-- cmnlib is built into `tz.mbn` (tz_a segments at 0x1c301000 match `cmnlib_a`). Loading it from Linux before the
-  u-boot region notify and the A6 fix reset TZ, so `load_cmnlib` is off by default. The working sequence above
-  loads it through the raw path (`raw_start=1`), and TZ then stages it from the secapp region without error. Don't
-  use the non-raw path (`load_cmnlib=1 raw_start=0`).
+- cmnlib is built into `tz.mbn` (tz_a segments at 0x1c301000 match `cmnlib_a`). Loading it from Linux without the
+  u-boot region notify and the A6 resume handling resets TZ, so `load_cmnlib` is off by default. Load it through the
+  raw path (`raw_start=1`): TZ then stages it from the secapp region without error. Never use the non-raw path
+  (`load_cmnlib=1 raw_start=0`).
 - Never send bio commands after a failed sensor_init: the TA data-aborts (NULL + 0x2c) and stays dead until reboot.
 - Don't touch the FP SPI from Linux (GENI read of SE0/SE14 = reset), and don't write the secapp region
   0x82400000 from HLOS (reset). MEM_ASSIGN HLOS -> TZ of it returns 96 (HLOS isn't the owner).
 - After a failed APP_START, TZ keeps the SHM bridge referenced: every later bridge create/delete returns EBUSY until
   reboot. Reboot between failed attempts (`no_bridge_delete=1` keeps the TZ log readable for one diagnostic run).
-- NOTIFY_REGION from Linux was always refused as tried (a struct pointer as arg0); it is done in u-boot now.
+- NOTIFY_REGION from Linux with a struct pointer as arg0 is refused; it is done in u-boot (arg0 = the address).
 - u-boot's env is compiled in (ENV_IS_NOWHERE): any u-boot change is an EDL reflash. The build needs
   `CONFIG_ENV_DEFAULT_ENV_TEXT_FILE="board/qualcomm/qcom-phone.env"`. hyp_b holds the FAST-notify +
   non-cached secapp remap build (`boot/u-boot-hyp.padded.img`).
-- Don't disassemble or RE the TZ image.
-- The driver still carries the bring-up knobs (`raw_start`, `start_x7`, `start_bridge`, `img_excl_mdt`, `ta_name`,
+- The driver carries bring-up knobs (`raw_start`, `start_x7`, `start_bridge`, `img_excl_mdt`, `ta_name`,
   `app_region*`, `region_*`, `notify_only`, `assign_region`); the defaults are the working values.
-- When something works on stock but not at EL2, check the UEFI DXEs our chain skips (the DXE list is in the
+- When something works on stock but not at EL2, check the UEFI DXEs this chain skips (the DXE list is in the
   `xbl_a` UEFI volume: TzDxe, ScmDxe, GpiDxe ...).
-
-## Open
-
-- **Blocked by audio:** loading `fpc1541_tee` breaks the speaker (no TERT_MI2S bit clock after its QUP firmware
-  auth/reset; see audio.md Traps). The driver is in `kernel/wip` (not built) until that is fixed.
-
-- Gatekeeper/keymaster identity and the HardwareAuthToken chain (1.x): enrol persistence, identify, HAT for Android
-  keystore.
-- Host service (`mship-fpd` or in mship-devices) owning `/dev/fpc_tee`, and the guest side (Android HAL, Linux
-  fprintd driver) speaking mship.fingerprint.
-- Build the driver into the host kernel image and add the full DT node (rail, reset, IRQ, pin states) instead of the
-  fallbacks.
-- Unverified: which of the cmnlib / cmnlib64 / keymaster loads are really needed for the TA (all three are in the
-  working sequence; keymaster will be for the HAT).
-- `fpc-test` still describes the early load-only flow; align it with `fptool` or drop it.
-
-The session-by-session bring-up log is kept locally in `reports/fingerprint-sessions-2026-11.md` (local only, not in
-git).

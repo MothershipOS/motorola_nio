@@ -1,0 +1,11 @@
+{
+  "cameras": {
+    "/base/soc@0/cci@ac4f000/i2c-bus@0/camera@21": {
+      "lights": ["white:flash", "yellow:flash"],
+      "ranger": "vl53l1"
+    },
+    "/base/soc@0/cci@ac50000/i2c-bus@0/camera@10": {
+      "lights": ["white:ring"]
+    }
+  }
+}

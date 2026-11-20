@@ -5,26 +5,27 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 
 ## Hardware state at EL2
 
-| Subsystem | State | Doc |
-|---|---|---|
-| Boot chain | ✅ u-boot in hyp_b → FIT on boot_b → Linux 6.18 EL2/KVM → persistent root `mship-root` | [boot](docs/boot.md) |
-| Display | ✅ msm KMS drives the panel; fbcon; sway; DRM lease to VMs | [display](docs/display.md) |
-| GPU | ✅ Adreno 650, freedreno; VMs via DRM native context (no zap shader needed; secure mode open) | [gpu](docs/gpu.md) |
-| Touch | ✅ NT36672C over SPI; double tap to wake | [touch](docs/touch.md) |
-| USB | ✅ USB3 gadget dev link, dual role (TCPM), DisplayPort alt mode up to 4K60 with DP audio | [usb](docs/usb.md) |
-| Wi-Fi | ✅ QCA6390 / ath11k_pci; per-band handles for VMs | [wifi](docs/wifi.md) |
-| Bluetooth | ✅ QCA6390 over UART | [bluetooth](docs/bluetooth.md) |
-| CPU / RTC / power key / suspend | ✅ cpufreq (3 policies, CPU modes, temperature guard), RTC offset, s2idle | [system](docs/system.md) |
-| Charging | ✅ PM8150B charger + fuel gauge, charge limit | [charging](docs/charging.md) |
-| Audio | ✅ ADSP at EL2; speaker (AW882xx with Awinic SKT protection in the ADSP), earpiece, main/second/headset mics, headset detection; headphone playback not yet confirmed | [audio](docs/audio.md) |
-| Camera | ✅ all five sensors through CAMSS, libcamera GPU soft ISP, cameras in VMs (no AF) | [camera](docs/camera.md) |
-| Video decode | ✅ Venus at EL2 (no-TZ bring-up): H.264 / HEVC / VP9 / VP8 in hardware | [video](docs/video.md) |
-| Modem | ✅ SDX55 over PCIe/MHI: LTE registration, data, SMS, call signalling (`mship-modem`) | [mship.modem](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.modem-1.md) |
-| Call audio | ✗ no speech path yet (research and plan) | [voice](docs/voice.md) |
-| GNSS | ◐ engine in the SDX55 runs from the host over QMI LOC (NMEA, satellites); no fix tested, no service or handle yet | [gnss](docs/gnss.md) |
-| Fingerprint | ◐ FPC1541: the TA loads at EL2, sensor capture works; enrolment persistence deferred | [fingerprint](docs/fingerprint.md) |
-| Standby power | ◐ s2idle with mship.power votes; measurements and open items | [standby](docs/standby.md) |
-| CDSP, sensors | ✗ untested | — |
+| Subsystem | State | Summary | Doc |
+|---|---|---|---|
+| Boot chain | Works | u-boot in hyp_b → FIT on boot_b → Linux 6.18 EL2/KVM → persistent root `mship-root` | [boot](docs/boot.md) |
+| Display | Works | msm KMS drives the panel; fbcon; sway; DRM lease to VMs | [display](docs/display.md) |
+| GPU | Works | Adreno 650, freedreno; VMs via DRM native context (no zap shader needed); secure mode not implemented | [gpu](docs/gpu.md) |
+| Touch | Works | NT36672C over SPI; double tap to wake | [touch](docs/touch.md) |
+| USB | Works | USB3 gadget dev link, dual role (TCPM), DisplayPort alt mode up to 4K60 with DP audio | [usb](docs/usb.md) |
+| Wi-Fi | Works; broken: crash recovery | QCA6390 / ath11k_pci; per-band handles for VMs (hot-plugged); when the firmware crashes during a connection only a reboot brings it back | [wifi](docs/wifi.md) |
+| Bluetooth | Works | QCA6390 over UART | [bluetooth](docs/bluetooth.md) |
+| CPU / RTC / power key / suspend | Works | cpufreq (3 policies, CPU modes, temperature guard), RTC offset, s2idle | [system](docs/system.md) |
+| Charging | Works | PM8150B charger + fuel gauge, charge limit | [charging](docs/charging.md) |
+| Audio | Works | ADSP at EL2; speaker (AW882xx with Awinic SKT protection in the ADSP), earpiece, main/second/headset mics, headset detection; headphone playback not confirmed | [audio](docs/audio.md) |
+| Camera | Works | all five sensors through CAMSS, libcamera GPU soft ISP, autofocus on the main and ultrawide cameras, cameras in VMs | [camera](docs/camera.md) |
+| Video decode | Works | Venus at EL2 (no-TZ bring-up): H.264 / HEVC / VP9 / VP8 in hardware | [video](docs/video.md) |
+| Modem | Works | SDX55 over PCIe/MHI: LTE registration, data, SMS, call signalling (`mship-modem`) | [mship.modem](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.modem-1.md) |
+| Call audio | Not implemented | no speech path (research and plan) | [voice](docs/voice.md) |
+| GNSS | Needs work | engine in the SDX55, handle `gnss:0` served by `mship-gnss` (NMEA, satellites, XTRA); no position fix verified | [gnss](docs/gnss.md) |
+| Sensors | Works | SLPI at EL2, accelerometer/gyroscope/magnetometer/proximity/light served to VMs by `mship-sensors`; no SAR | [sensors](docs/sensors.md) |
+| Fingerprint | Needs work | FPC1541: the TA loads at EL2, sensor capture works; driver not built (breaks the speaker); no enrolment persistence | [fingerprint](docs/fingerprint.md) |
+| Standby power | Needs work | s2idle with mship.power votes; real suspend power not measured | [standby](docs/standby.md) |
+| CDSP | Not implemented | not started | — |
 
 ## Layout
 

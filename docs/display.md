@@ -1,5 +1,8 @@
 # Display: panel via msm KMS, boot console, host compositor
 
+**Works:** the panel at 1080x2520@90 through msm KMS (DSC), WLED backlight, fbcon on the panel, sway, screen
+off/on, DRM lease of the panel (and a USB-C display) to VMs, DisplayPort alt mode ([usb.md](usb.md)).
+
 ## Panel
 
 Tianma NT36672C 6.7" 1080x2520, DSC (slice 540x20, 8 bpc, 8 bpp, block prediction), video mode, 4 lanes,
@@ -19,13 +22,13 @@ Tianma NT36672C 6.7" 1080x2520, DSC (slice 540x20, 8 bpc, 8 bpp, block predictio
   Backlight: `/sys/class/backlight/backlight`, 0..4095.
 - One `DSI PLL(0) lock failed` at probe, before bind, is harmless.
 - Patch 0018: a display without DSC (DisplayPort) takes mixers from the top, so the panel keeps the pingpongs its
-  DSC blocks are wired to. Without it, a panel that got pingpong 2/3 because DP had taken 0/1 showed noise.
+  DSC blocks are wired to. Without it, a panel that gets pingpong 2/3 because DP took 0/1 shows noise.
 
 ## Boot console
 
 u-boot's `bootargs` are serial-only and baked into hyp_b. Patch 0005 re-adds `CMDLINE_EXTEND` on arm64
 (drivers/of/fdt.c appends `CONFIG_CMDLINE`): `console=tty0 console=ttyMSM0,115200n8 fbcon=font:TER16x32 kpti=0`
-(`kpti=0`: KPTI was on only for KASLR, the A77/A55 cores aren't Meltdown-affected; host syscalls ~30% cheaper). The
+(`kpti=0`: otherwise KPTI is on only because of KASLR; the A77/A55 cores aren't Meltdown-affected; host syscalls ~30% cheaper). The
 kernel log goes to the panel and the UART; ttyMSM0 is listed last so `/dev/console` (RAM host shell, systemd
 status) stays on the UART. fbcon is 67x78 with Terminus 16x32.
 
@@ -38,6 +41,7 @@ status) stays on the UART. fbcon is 67x78 with Terminus 16x32.
   1080x2520@90, scale 2. Restarting `mship-sway` restarts the whole session.
 - VMs get the panel by DRM lease, guest buffers scanned out zero-copy:
   [mship.display](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.display-1.md).
+  The display is hot-pluggable: it can be lent to and taken from a running VM.
 - Screen off/on (power key, idle timeout) is DSI-1 DPMS: CRTC off, panel off, WLED `bl_power` 4, touchscreen input
   off. It is run by mothershipd ([system.md](system.md)).
 - "Failed to parse EDID" from wlroots is expected (DSI panel).

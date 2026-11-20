@@ -1,8 +1,17 @@
 # Audio
 
-The ADSP runs at EL2 without the stock hypervisor (QHEE). Speaker, earpiece, both built-in mics, the headset mic
-and jack detection work on the host and in PixelOS (2026-11-17). Headphone playback is wired up but not yet
-confirmed by ear.
+**Works:** the ADSP at EL2 without QHEE; speaker with Awinic SKT protection, earpiece, main and second mic, headset
+mic and jack detection, on the host and in PixelOS (mship.audio); DP audio ([usb.md](usb.md)).
+
+**Needs work:**
+- Headphone playback is routed but not confirmed by ear (the jack can fall back to unplugged after a "cross
+  connection, Plug type 4" detection).
+- The S16-only restriction for the speaker front end is only a WirePlumber rule, not enforced in the kernel.
+- ADSP stop/restart: QHEE's tear_down (ClockReset(0)) is not ported, only pas_shutdown.
+- The fingerprint driver (not built) and the speaker conflict: loading it kills the speaker (see Traps).
+
+**Not implemented:** hardware/UCM volume control (PipeWire soft volume); speaker Re recalibration (factory value
+only); CDSP is not started (QHEE likely brings it up the same way as the ADSP: check its subsystem table first).
 
 | Path | Hardware | State |
 |---|---|---|
@@ -15,7 +24,7 @@ confirmed by ear.
 ## ADSP at EL2 (patch 0013)
 
 On stock, QHEE (not TZ) starts the LPASS Q6: its `pil_auth_reset_api_ns` runs memAssign -> TZ auth_and_reset ->
-bringUp. TZ only authenticates and leaves the core stopped (symptom: auth 0, ready -110, zero IRQs). Linux now does
+bringUp. TZ only authenticates and leaves the core stopped (symptom: auth 0, ready -110, zero IRQs). Linux does
 QHEE's part. Four things are needed, and any one wrong resets the SoC:
 
 1. **LPASS bring-up in `qcom_q6v5_pas`** after auth_and_reset (pas 1): the register sequence of QHEE's
@@ -29,13 +38,12 @@ QHEE's part. Four things are needed, and any one wrong resets the SoC:
    boot.
 4. **SMEM ADSP<->SLPI partition** 0x80a73000+0xc000 (HLOS R, ADSP RW, SLPI RW) in el2-mem-assign.
 
-Where it came from: the stock hyp image (load address 0x80040000) has a subsystem table at 0x80095b98; entry 1
-(ADSP) -> bring_up 0x8004f200, tear_down 0x8004f288, mem_assign 0x8004f2cc. A unicorn MMIO trace of those
-functions gave the register sequence (LPASS AON CBCRs, Q6SS XO/SLEEP/CORE CBCRs, RST_EVB = carveout >> 4,
-CORE_START, BOOT_CMD, poll BOOT_STATUS). Other QHEE-started subsystems (CDSP) are in the same table.
+Register sequence reference: the stock hyp image (load address 0x80040000) has a subsystem table at 0x80095b98;
+entry 1 (ADSP) -> bring_up 0x8004f200, tear_down 0x8004f288, mem_assign 0x8004f2cc (LPASS AON CBCRs, Q6SS
+XO/SLEEP/CORE CBCRs, RST_EVB = carveout >> 4, CORE_START, BOOT_CMD, poll BOOT_STATUS). CDSP is in the same table.
 
 Groundwork patches: 0011 (MEM_ASSIGN with x7 = HLOS VMID at EL2; x7 = 0 gives raw -6) and 0012 (SMEM sharing).
-Patch 0013 holds all three ADSP duties (it replaced the bring-up's test patches).
+Patch 0013 holds all three ADSP duties.
 
 Firmware: stock `adsp.mdt` + `b00-b18` in `/lib/firmware/qcom/sm8250/nio` (proprietary, local only).
 
@@ -83,8 +91,8 @@ Safety rules in code:
   route does it fade to the profile gain (VOL 0x00 = 0 dB) in 6 dB steps. Mute puts it back to -36 dB.
 - **Never give the amp full gain on a path that can run without SKT.**
 
-Measured (2026-11-15): Re 7.04 Ω at 18 °C, F0 917 Hz. Under sustained -12 dBFS white noise the coil warmed from
-24 to 43 °C in 10 s with Re tracking (7.24 -> 7.85 Ω), no amp fault bits. The limiter was not driven on purpose.
+Reference values: Re 7.04 Ω at 18 °C, F0 917 Hz. Under sustained -12 dBFS white noise the coil goes from 24 to
+43 °C in 10 s with Re tracking (7.24 -> 7.85 Ω) and no amp fault bits. The limiter has not been driven.
 
 ## Earpiece
 
@@ -122,10 +130,11 @@ Main and headset mic share ADC2, so the two UCM devices exclude each other.
 
 Contract: [mship.audio-1.md](https://github.com/MothershipOS/mothershipOS/blob/main/docs/contracts/mship.audio-1.md).
 Six guest PCMs (speaker, earpiece, headset, main mic = `Mic` source FL, back mic = its FR, headset mic =
-`Headset_Mic` source FL) and the jack. Host sinks/sources per item: `rootfs/etc/mothership/audio.json`. New outputs
-start at full volume (`device.routes.default-sink-volume = 1.0`): the VM sets the volume. Unplugging pauses media in
-Android (ACTION_AUDIO_BECOMING_NOISY), as on a phone. PixelOS earpiece test: MODE_IN_COMMUNICATION -> PCM 1 ->
-Earpiece sink.
+`Headset_Mic` source FL) and the jack. Host sinks/sources per item: `rootfs/etc/mothership/audio.json`. The items
+are hot-pluggable: they can be lent to and taken from a running VM, and the service may start late or restart. New
+outputs start at full volume (`device.routes.default-sink-volume = 1.0`): the VM sets the volume. Unplugging pauses
+media in Android (ACTION_AUDIO_BECOMING_NOISY), as on a phone. PixelOS earpiece test: MODE_IN_COMMUNICATION ->
+PCM 1 -> Earpiece sink.
 
 ## How to test
 
@@ -143,19 +152,19 @@ Earpiece sink.
 
 - **The fingerprint driver's QUP firmware load kills the speaker.** TZ's QUPv3 firmware auth/reset (PAS 0x13, what
   stock UEFI does before Linux) leaves TERT_MI2S without a bit clock: the AW882xx PLL never locks, every unmute fails
-  with -110, SKT reads Re 0 / 25 °C. Bisected 2026-11-18: the TA load alone is fine; pins (TLMM), the image's memory
-  placement and the PAS shutdown are not the cause; loading it before the ADSP does not help; codec-path audio (mics)
-  keeps working. Open: what stock's later boot (QHEE's ADSP bring-up) restores that ours does not. Until then the
-  fingerprint driver is not built (kernel/wip).
+  with -110, SKT reads Re 0 / 25 °C. Codec-path audio (mics) keeps working. Not the cause: the TA load alone, the
+  pins (TLMM), the image's memory placement, the PAS shutdown; loading it before the ADSP does not help. Unknown:
+  what stock's later boot (QHEE's ADSP bring-up) restores. Until fixed the fingerprint driver is not built
+  (kernel/wip).
 - **Front end must be S16.** With a 24-bit front end (PipeWire picks S24_32LE by default) the speaker is very
   quiet and SKT gets no usable V/I (Re 0, 25 °C): unprotected. `50-nio-speaker.conf` forces S16LE on the speaker
   sink. A raw ALSA client opening the PCM as S24 still gets the bad path.
-- `afe_param_id_feedback_path_cfg` layout: minor_version **first**, then dst_portid, num_channels, chan_info[4]. With
-  minor_version last the DSP rejected it (APR error 2) and SKT TX refused DEVICE_START ("SP TX: failed Feedback info
-  not yet rcvd!").
+- `afe_param_id_feedback_path_cfg` layout: minor_version **first**, then dst_portid, num_channels, chan_info[4].
+  With minor_version last the DSP rejects it (APR error 2) and SKT TX refuses DEVICE_START ("SP TX: failed Feedback
+  info not yet rcvd!").
 - gpio136 has no `mi2s2_data0` function ("invalid group"): SD0 is gpio134.
-- q6core's topology registration once failed (`memory map failed -5`) and playback ran unprotected. It now retries;
-  the read-back catches it either way.
+- q6core's topology registration can fail (`memory map failed -5`), and playback would then run unprotected. q6core
+  retries; the read-back catches it either way.
 - `rmmod`/`insmod` of q6afe unregisters the APR AFE service until reboot. Test q6 changes with a new boot image (the
   modules ship in it).
 - Reloading `snd_soc_wcd938x` breaks the codec's SoundWire interrupts (no MBHC events until reboot). Test codec DT
@@ -164,25 +173,15 @@ Earpiece sink.
   parent: q6afe NULL oops). Overlays prepend new children, so card links land before FE links and the card fails
   with -19: test card changes in the real DT. In the DT, FE links come before BE links.
 - Decimator DEC0/DEC1, not stock's DEC2/DEC3: the back end runs the codec DMA port with 2 channels (mask 0x3);
-  with DEC2 every ASM read answered ADSP_ENOTREADY (arecord EIO after 0.7 s).
+  with DEC2 every ASM read answers ADSP_ENOTREADY (arecord EIO after 0.7 s).
 - A DPCM front end without a connected back end cannot be opened, and PipeWire's probe then drops the sink/source
   or the whole UCM profile ("Dummy Output" only). So routes live in the verb. Devices that share a route or switch
   (earpiece/headphones: MultiMedia3, HPHL/CLSH) must not disable it in their DisableSequence: a profile switch
   enables the new device, then disables the old one ("playback open failed: Invalid argument").
 - Without alsa-ucm-conf PipeWire's fallback profile is "unavailable" (the card's Headset Jack).
-- Once, on the first boot after flashing, PipeWire offered only off/pro-audio until restarted.
-- Don't read Q6/LPASS registers directly (/dev/mem): it reset the phone. TLMM writes (0x0f100000 + gpio * 0x1000)
-  are fine for pin-mux tests.
-- After hand-poking, the amp once answered I2C with garbage (ID 0x0800) until a reboot; a failed probe then holds
-  it in reset.
-- arm64 `kexec_file` ignores `--dtb` (reuses the running DT); legacy `kexec -c` reset the phone.
-
-## Open
-
-- Headphone playback by ear (the jack once fell back to unplugged after a "cross connection, Plug type 4"
-  detection).
-- Kernel-side S16-only restriction for the speaker front end (now only the WirePlumber rule).
-- No hardware/UCM volume control (PipeWire soft volume).
-- Re is the factory value; no recalibration tool.
-- ADSP stop/restart: QHEE's tear_down (ClockReset(0)) is not ported, only pas_shutdown.
-- CDSP and SLPI are not started (QHEE likely brings them up the same way: check its subsystem table first).
+- On the first boot after flashing PipeWire can offer only off/pro-audio: restart it.
+- **Never read Q6/LPASS registers directly (/dev/mem): it resets the phone.** TLMM writes (0x0f100000 + gpio *
+  0x1000) are fine for pin-mux tests.
+- After hand-poking, the amp can answer I2C with garbage (ID 0x0800) until a reboot; a failed probe then holds it
+  in reset.
+- arm64 `kexec_file` ignores `--dtb` (reuses the running DT); legacy `kexec -c` resets the phone.

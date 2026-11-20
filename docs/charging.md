@@ -1,6 +1,12 @@
 # Charging and battery
 
-Without a driver there is no power_supply at all and the SMB5 `CHARGING_ENABLE_CMD` stays 0 (DISABLE_CHARGE): the
+**Works:** PM8150B charger and fuel gauge (patch 0010), temperature-zone charging policy, charge limit and
+behaviour, low-battery power-off, battery handle for VMs.
+
+**Not implemented:** charging above 5 V (USB PD offers only the 5 V sink PDO; no higher-voltage PD or QC), USB3 SDP
+900 mA, FG profile loading (relies on the stock profile already in FG SRAM), wireless / DC-in.
+
+Without the driver there is no power_supply at all and the SMB5 `CHARGING_ENABLE_CMD` stays 0 (DISABLE_CHARGE): the
 phone runs from USB and never charges. The fuel gauge (FG gen4) keeps running with the profile stock firmware
 already loaded into its SRAM.
 
@@ -36,8 +42,3 @@ and `charge_behaviour` (inhibit-charge) work. PMIC JEITA and the safety timer st
 - **Silent hard resets** (no oops, no pstore, phone gone ~10 s after starting a VM) are brownouts: check
   `/sys/class/power_supply/battery/{capacity,voltage_now}` first. On a PC port (SDP, 500 mA) with an empty battery
   any VM start resets the phone. Files written just before such a reset can end up empty: sync after writing config.
-
-## Open
-
-- USB PD offers only the 5 V sink PDO; no higher-voltage PD or QC charging, no USB3 SDP 900 mA.
-- No FG profile loading (relies on the stock profile already in FG SRAM). No wireless / DC-in.

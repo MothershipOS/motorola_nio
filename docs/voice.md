@@ -1,11 +1,13 @@
 # Call audio (voice) on the nio
 
-Status (2026-11-18): **not working; research done, plan below.** Calls are signalled through mship.modem (dial, ring,
-answer, hang up); there is no speech path.
+**Works:** call signalling through mship.modem (dial, ring, answer, hang up).
+
+**Not implemented:** the speech path. Nothing below is built; this doc is the design reference and the plan.
 
 ## How speech flows (SM8250 + external SDX55, Qualcomm "fusion")
-Verified from the vendor kernel (LineageOS `android_kernel_motorola_sm8250`, `techpack/audio`), its device trees,
-the nio audio HAL configs and the nio ADSP / SDX55 firmware strings:
+
+Sources: the vendor kernel (LineageOS `android_kernel_motorola_sm8250`, `techpack/audio`), its device trees, the nio
+audio HAL configs and the nio ADSP / SDX55 firmware strings.
 
 - **No I2S/PCM wire for voice.** The vocoder (CVD: MVM / CVS / CVP services) runs on the **SM8250 ADSP**; the SDX55
   image has no CVD (its voice stack VS only controls one).
@@ -27,12 +29,14 @@ the nio audio HAL configs and the nio ADSP / SDX55 firmware strings:
   creates its own CVS and drives the stream.
 
 ## Mainline state
+
 - No q6voice / q6mvm / q6cvs / q6cvp upstream. Out of tree: msm8916-mainline (Stephan Gerhold), generic APR,
   passive MVM, CVP V2, MI2S ports only, no mailbox, no MHI.
 - Mainline MHI (`pci_generic` SDX55 config) has neither channel 80 nor the ADSP satellite channels, and the core
   has no offload / satellite support.
 
 ## Plan
+
 1. **CVD probe and loopback, no modem:** APR services 9 (MVM), 0xA (CVS), 0xB (CVP) on our ADSP; version query;
    a local full-control session with CVP on the codec DMA ports, CVS in loopback. Proves the vocproc / AFE path.
 2. **Mailbox:** reserve the region, map it for the ADSP SMMU and the PCIe device, send 0x1333B after the ADSP
@@ -49,7 +53,7 @@ Risks: the satellite MHI work is undocumented and invasive; the SDX55 may insist
 channels existing before it starts voice; VFR / AVTimer timing over PCIe; CVD rejecting a V2 create; SMMU mappings
 at EL2 without QHEE; the modem waiting on the ADSP audio PD over servreg.
 
-Sources: research clones in the session scratchpad (vendor kernel `techpack/audio/dsp/{voice_mhi,q6voice}.c`,
-`asoc/msm-pcm-voice-v2.c`, `drivers/bus/mhi/devices/mhi_satellite.c`, `net/qrtr/qrtr.c`; DT
-`kona.dtsi` / `kona-mhi.dtsi` / `kona-audio.dtsi`; LineageOS `android_device_motorola_nio/audio`;
-`android_hardware_qcom_audio` `hal/voice*.c`; msm8916-mainline `sound/soc/qcom/qdsp6/q6voice*.c`).
+Reference files: vendor kernel `techpack/audio/dsp/{voice_mhi,q6voice}.c`, `asoc/msm-pcm-voice-v2.c`,
+`drivers/bus/mhi/devices/mhi_satellite.c`, `net/qrtr/qrtr.c`; DT `kona.dtsi` / `kona-mhi.dtsi` / `kona-audio.dtsi`;
+LineageOS `android_device_motorola_nio/audio`; `android_hardware_qcom_audio` `hal/voice*.c`; msm8916-mainline
+`sound/soc/qcom/qdsp6/q6voice*.c`.
