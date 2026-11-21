@@ -2,6 +2,10 @@
 
 **Works:** u-boot in hyp_b at EL2, the FIT from boot_b, Linux 6.18 at EL2 with KVM (VHE), mship-init with a boot
 counter and RAM-host fallback, the persistent root `mship-root`, FIT install from the running phone, EDL recovery.
+Boot to the shell: ~17 s (kernel 7.4 s, userspace 9.3 s); mothershipd is up at ~13 s, before the shell.
+
+**Needs work:** the display controller registers ~13.5-15 s into the boot (after the GPU firmware and modules from
+mship-root), and the compositor waits for it.
 
 ```
 PBL -> XBL -> TZ -> hyp_b = u-boot (EL2) -> FIT from boot_b -> Linux 6.18 at EL2 (KVM, VHE)
