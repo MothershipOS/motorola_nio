@@ -79,27 +79,27 @@ BK=images      # or a copy of the NAS folder for partitions other than hyp
 LOADER=$BK/prog_firehose_ddr_SM8250.elf
 ```
 
-**Read-only probe** (prove firehose + read hyp_a/hyp_b digests and the hyp_b GPT entry):
+**Read-only probe** (prove firehose + read hyp_a/hyp_b digests):
 ```
-mship-dev edl --loader $LOADER --probe
+unbrick/hyp-b.sh probe
 ```
 
 **Restore the broken partition** — example for `hyp_b` (the proven fix):
 ```
 # dry run first (no write):
-mship-dev edl --loader $LOADER --restore-hyp-b $BK/hyp_b.img
+unbrick/hyp-b.sh restore $BK/hyp_b.img
 # then commit:
-mship-dev edl --loader $LOADER --restore-hyp-b $BK/hyp_b.img --commit
+unbrick/hyp-b.sh restore $BK/hyp_b.img --commit
 ```
-`--restore-hyp-b` refuses any image that is not exactly 8 MiB and the known stock hash,
-and re-reads the digest after writing to confirm. Use `--attach` (and drop `--loader`)
+`restore` refuses any image but the known stock hash (`mship-dev edl --program ... --expect <sha256>`), and the
+digest is read back after writing. Use `--attach` (and drop `--loader`)
 to talk to an already-running firehose instead of re-uploading.
 
 **Reboot out of EDL:** the firehose `<power value="reset" />` (sent by the verify step),
 or simply replug and power on.
 
 ### Restoring a different partition
-Only hyp_b has a guarded restore. For another partition, `mship-dev edl --loader $LOADER --program LUN START NUM IMG`
+Only hyp_b has a guarded restore. For another partition, `mship-dev edl --loader $LOADER --program LUN START NUM IMG --commit`
 with LUN/start/num from `manifest.json` + the per-LUN GPT in `$BK/gpt-sd*-head.bin` (`--digest LUN START NUM`
 checks it afterwards). **Only ever restore the partition you broke.** Do NOT touch
 `xbl*/abl*/tz*/devcfg*` unless that is specifically what is damaged — and never run

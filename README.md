@@ -23,7 +23,7 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 | Call audio | Not implemented | no speech path (research and plan) | [voice](docs/voice.md) |
 | GNSS | Needs work | engine in the SDX55, handle `gnss:0` served by `mship-gnss` (NMEA, satellites, XTRA); no position fix verified | [gnss](docs/gnss.md) |
 | Sensors | Works | SLPI at EL2, accelerometer/gyroscope/magnetometer/proximity/light served to VMs by `mship-sensors`; no SAR | [sensors](docs/sensors.md) |
-| Fingerprint | Needs work | FPC1541: the TA loads at EL2, sensor capture works; driver not built (breaks the speaker); no enrolment persistence | [fingerprint](docs/fingerprint.md) |
+| Fingerprint | Needs work | FPC1541 TA and signed Keymaster at EL2 (patch 0039); `mship-fingerprint` serves mship.fingerprint with Gatekeeper-authorized enrolment and persistent templates. Captures fire without a finger (unexplained); not verified with a finger from PixelOS. | [fingerprint](docs/fingerprint.md) |
 | Standby power | Needs work | s2idle with mship.power votes; real suspend power not measured | [standby](docs/standby.md) |
 | CDSP | Not implemented | not started | — |
 
@@ -34,8 +34,9 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 | `kernel/` | `configs/nio-host.config` (fragment), `dts/` (upstream-style board DTS for the ABL path), `patches/` (the series on pristine 6.18 LTS), `drivers/` (out-of-tree modules, [README](kernel/drivers/README.md)), `sources.lock.json`. `cargo xtask host-kernel` builds it (target/host-kernel); `cargo xtask abl-dtb` the ABL-path board DTB |
 | `boot/` | FIT inputs: `nio-el2-display.dts` (the board DT, on top of `nio-el2.dts`), `nio-el2.its`, `initramfs.json` (early firmware, pinned); u-boot: `nio-hyp-ufs.dts`, `nio-uboot-local.patch`, `UPSTREAM-COMMIT`, `u-boot-src/` (untracked). `cargo xtask initramfs` + `cargo xtask fit` build the FIT (target/boot/nio-el2.itb), `mship-dev deploy-fit` installs it. Untracked: `u-boot-hyp.padded.img` (what hyp_b holds) and the recovery FIT `nio-el2-known-good.itb` (the last FIT verified on the phone) |
 | `firmware/` | firmware extracted from the stock partitions (untracked blobs; READMEs and SHA256SUMS tracked) |
-| `rootfs/` | phone-specific files for the host root (modprobe/modules-load, UCM, WirePlumber, the power key service), shipped by `cargo xtask dist` |
-| `unbrick/` | EDL recovery kit (`mship-dev edl`: Sahara + Firehose) |
+| `port.json` | what mothershipOS's xtask builds for this port ([ports](https://github.com/MothershipOS/mothershipOS/blob/main/docs/ports.md)) |
+| `rootfs/` | phone-specific files for the host root, shipped by `cargo xtask dist`: `etc/mothership/device.json` (panel refresh/density/scale/cutout, the assist key as home key, boot_b, DisplayPort audio, the modem's files), the device services' configs, modprobe/modules-load, UCM, WirePlumber, the power key re-arm workaround (`usr/local/lib/mothership/pwrkey-rearm` + its unit) |
+| `unbrick/` | EDL recovery kit (`mship-dev edl`: Sahara + Firehose; `hyp-b.sh`: this phone's hyp partitions) |
 | `tools/` | `uart/`: the debug UART ([README](tools/uart/README.md)) and the live log of `mship-dev uart` and `mship-dev sh` |
 | `hardware/` | 3D model of a mounting plate |
 | `archive/` | prototypes and the QHEE analysis, not part of the build ([README](archive/README.md)) |

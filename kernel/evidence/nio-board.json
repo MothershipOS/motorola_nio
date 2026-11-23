@@ -244,5 +244,7 @@
       ]
     }
   ],
-  "dynamic_pool_note": "Vendor size-only pools omitted while their consumers remain disabled; review when enabling each consumer."
+  "dynamic_pool_note": "Vendor size-only pools omitted while their consumers remain disabled; review when enabling each consumer.",
+  "abl_model_must_contain": "Qualcomm Technologies, Inc.",
+  "abl_requires_bootargs": true
 }

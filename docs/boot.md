@@ -2,10 +2,11 @@
 
 **Works:** u-boot in hyp_b at EL2, the FIT from boot_b, Linux 6.18 at EL2 with KVM (VHE), mship-init with a boot
 counter and RAM-host fallback, the persistent root `mship-root`, FIT install from the running phone, EDL recovery.
-Boot to the shell: ~17 s (kernel 7.4 s, userspace 9.3 s); mothershipd is up at ~13 s, before the shell.
+Boot to the shell: ~17 s (kernel 7.4 s, userspace 9.3 s); mothershipd is up at ~13 s, before the shell. The panel
+is up at ~6 s (the display's whole supplier chain is built in: USB-C port manager, its VBUS regulator, the DP
+hot-plug bridge) and shows the mothershipOS boot logo until the compositor starts ([display.md](display.md)).
 
-**Needs work:** the display controller registers ~13.5-15 s into the boot (after the GPU firmware and modules from
-mship-root), and the compositor waits for it.
+**Needs work:** the DSI PLL fails to lock on the first probe (~4.7 s); the next one succeeds.
 
 ```
 PBL -> XBL -> TZ -> hyp_b = u-boot (EL2) -> FIT from boot_b -> Linux 6.18 at EL2 (KVM, VHE)
@@ -50,8 +51,9 @@ The stock `super` contents (system, vendor) are not on the phone. A stock super 
     ABL does, so runtime Trusted Apps can start ([fingerprint.md](fingerprint.md)). `qsee_notify=0` in the env skips it.
 - u-boot's env is compiled in (ENV_IS_NOWHERE): any u-boot change is an EDL reflash.
 - Flashing hyp_b: fastboot refuses a non-stock hyp ("Preflash validation failed"); write it over EDL:
-  `mship-dev edl --loader prog_firehose_ddr_SM8250.elf --program 5 1184 <sectors> <padded mbn>`. The digest is
-  read back. The image hyp_b holds is kept as `boot/u-boot-hyp.padded.img` (untracked); keep only that one. Stock hyp back: `mship-dev edl --loader <firehose> --restore-hyp-b <stock hyp_b.img> --commit`.
+  `LOADER=prog_firehose_ddr_SM8250.elf unbrick/hyp-b.sh flash <padded mbn> --commit` (`mship-dev edl --program 5 1184
+  2048 ... --commit`). The digest is read back. The image hyp_b holds is kept as `boot/u-boot-hyp.padded.img`
+  (untracked); keep only that one. Stock hyp back: `unbrick/hyp-b.sh restore <stock hyp_b.img> --commit`.
 - A good boot on the UART: `QHEE Image Loaded` (~1.5 MB, our u-boot), no `UEFI Start` / `Exit EBS`, then the
   u-boot banner (`Model: ... Motorola nio`, `DRAM: 8 GiB`), `==EL2-UBOOT: booting Linux FIT from UFS boot_b==`,
   `CPU: All CPU(s) started at EL2`, `kvm [1]: VHE mode initialized successfully`.
@@ -72,11 +74,11 @@ The stock `super` contents (system, vendor) are not on the phone. A stock super 
     ([`boot/initramfs.json`](../boot/initramfs.json), pinned by SHA-256) and the kernel's modules.
   - `cargo xtask fit`: kernel + `boot/nio-el2-display.dts` (the board DT, layered on `nio-el2.dts`) + initramfs ->
     `target/boot/nio-el2.itb`. The Bluetooth address is substituted from `boot/bd-address` (untracked).
-- Install from the running phone, no EDL: `mship-dev deploy-fit [itb] [--no-reboot]` (PC side: serves the FIT over
+- Install from the running phone, no EDL: `mship-dev deploy [itb] [--no-reboot]` (PC side: serves the FIT over
   the dev link, the phone's shell writes boot_b, reads it back, compares) or `mship-system boot-image <itb>
   [--reboot]` on the phone.
 - If a FIT does not boot, the phone drops to EDL: write the known-good FIT back with
-  `mship-dev edl --loader <firehose> --program 5 137440 24576 boot/nio-el2-known-good.itb`
+  `mship-dev edl --loader <firehose> --program 5 137440 24576 boot/nio-el2-known-good.itb --commit`
   (untracked; replace it with a FIT once that FIT has run on the phone, never keep older ones). EDL kit:
   [`unbrick/`](../unbrick/).
 - **Kernel and modules travel together.** The modules are in the FIT's initramfs; mship-init mounts them (tmpfs,

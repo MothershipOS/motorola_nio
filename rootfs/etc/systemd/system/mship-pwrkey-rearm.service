@@ -1,10 +1,10 @@
 [Unit]
-Description=Keep the PM8150 power key interrupt armed (mothershipOS workaround)
+Description=Keep the PM8150 power key interrupt armed (nio workaround)
 After=systemd-udev-settle.service systemd-modules-load.service sys-kernel-debug.mount
 Requires=sys-kernel-debug.mount
 
 [Service]
-ExecStart=/usr/local/sbin/mship-system pwrkey-rearm watch
+ExecStart=/usr/local/lib/mothership/pwrkey-rearm
 Restart=always
 RestartSec=5
 

@@ -27,10 +27,20 @@ Tianma NT36672C 6.7" 1080x2520, DSC (slice 540x20, 8 bpc, 8 bpp, block predictio
 ## Boot console
 
 u-boot's `bootargs` are serial-only and baked into hyp_b. Patch 0005 re-adds `CMDLINE_EXTEND` on arm64
-(drivers/of/fdt.c appends `CONFIG_CMDLINE`): `console=tty0 console=ttyMSM0,115200n8 fbcon=font:TER16x32 kpti=0`
-(`kpti=0`: otherwise KPTI is on only because of KASLR; the A77/A55 cores aren't Meltdown-affected; host syscalls ~30% cheaper). The
-kernel log goes to the panel and the UART; ttyMSM0 is listed last so `/dev/console` (RAM host shell, systemd
-status) stays on the UART. fbcon is 67x78 with Terminus 16x32.
+(drivers/of/fdt.c appends `CONFIG_CMDLINE`): `console=ttyMSM0,115200n8 fbcon=font:TER16x32 fbcon=logo-pos:center
+fbcon=logo-count:1 vt.global_cursor_default=0 kpti=0` (`kpti=0`: otherwise KPTI is on only because of KASLR; the
+A77/A55 cores aren't Meltdown-affected; host syscalls ~30% cheaper). fbcon is 67x78 with Terminus 16x32.
+
+Boot splash: the panel shows the mothershipOS logo, centred, from the moment msm KMS takes the panel (~6 s) until
+sway starts (~15 s) (patch 0036, CONFIG_LOGO_MOTHERSHIP_CLUT224; the image is `boot/splash.png`, at most 224 colors, converted
+by `cargo xtask host-kernel`). The kernel log goes to the UART only (and the journal); for an on-screen log add
+`console=tty0` before `console=ttyMSM0` in `CONFIG_CMDLINE` (it prints over the logo).
+
+The backlight starts dark (WLED `default-brightness = <0>` in `boot/nio-el2-display.dts`) and fades, evenly in
+perceived brightness: mship-init (initramfs) fades the logo in to the saved brightness (`/etc/mothership/display.json`)
+in 0.7 s; `mship-system splash-out` fades it out (0.45 s) before sway takes the panel, `splash-in` fades the shell
+in (0.6 s) once its window is on screen (both in mship-sway.service, so a compositor restart fades too).
+systemd-backlight is skipped (a drop-in condition): mothershipOS owns the brightness.
 
 ## Host compositor and screen power
 

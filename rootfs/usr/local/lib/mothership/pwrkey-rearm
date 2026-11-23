@@ -1,0 +1,25 @@
+#!/bin/sh
+# The nio's PM8150 PON KPDPWR (power key) interrupt enable (PON 0x815 bit 0) gets cleared at some point after boot
+# (cause not identified: not suspend/resume, not screen off/on; resin, bit 1, stays enabled), so the power key stops
+# interrupting. Rebinding pm8941-pwrkey re-requests the IRQ, which sets the bit again. Checked every 2 s.
+REGS=/sys/kernel/debug/regmap/0-00/registers
+DEV=c440000.spmi:pmic@0:pon@800:pwrkey
+DRV=/sys/bus/platform/drivers/pm8941-pwrkey
+
+# the byte offset of the 0815 line, found once in the whole dump (every PMIC register read over SPMI, ~0.2 s of
+# CPU); after that only that line is read (regmap's debugfs starts at the read offset)
+find_line() { grep -b -m1 '^0815: ' "$REGS" | cut -d: -f1; }
+# one read of the whole line ("0815: 01\n"): regmap's debugfs returns nothing for a read shorter than a line
+int_en() { dd if="$REGS" iflag=skip_bytes skip="$1" bs=9 count=1 2>/dev/null | sed -n 's/^0815: \([0-9a-f][0-9a-f]\)$/\1/p'; }
+
+off=$(find_line)
+[ -n "$off" ] || { echo "PON registers not readable: nothing to watch on this kernel"; exit 0; }
+echo "power key IRQ enable: 0x$(int_en "$off")"
+while sleep 2; do
+    v=$(int_en "$off")
+    if [ -z "$v" ]; then off=$(find_line); continue; fi    # the dump's layout changed
+    if [ $((0x$v & 1)) -eq 0 ]; then
+        echo "$DEV" > "$DRV/unbind"; echo "$DEV" > "$DRV/bind"
+        echo "power key IRQ was disabled (0x$v), re-armed (0x$(int_en "$off"))"
+    fi
+done

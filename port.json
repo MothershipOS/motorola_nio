@@ -1,0 +1,21 @@
+{
+  "name": "Motorola nio",
+  "soc": "SM8250",
+  "kernel": {
+    "fragment": "kernel/configs/nio-host.config",
+    "defconfig": "kernel/configs/nio-host.defconfig",
+    "build_host": "nio-build"
+  },
+  "boot": {
+    "format": "fit",
+    "its": "boot/nio-el2.its",
+    "dts": "boot/nio-el2-display.dts",
+    "dtb": "nio.dtb",
+    "image": "nio-el2.itb",
+    "max_size": 100663296
+  },
+  "abl_dtb": {
+    "variant": "sm8250-motorola-nio",
+    "evidence": "kernel/evidence/nio-board.json"
+  }
+}
