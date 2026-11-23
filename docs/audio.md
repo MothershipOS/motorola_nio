@@ -150,12 +150,10 @@ PCM 1 -> Earpiece sink.
 
 ## Traps
 
-- **The fingerprint driver's QUP firmware load kills the speaker.** TZ's QUPv3 firmware auth/reset (PAS 0x13, what
-  stock UEFI does before Linux) leaves TERT_MI2S without a bit clock: the AW882xx PLL never locks, every unmute fails
-  with -110, SKT reads Re 0 / 25 °C. Codec-path audio (mics) keeps working. Not the cause: the TA load alone, the
-  pins (TLMM), the image's memory placement, the PAS shutdown; loading it before the ADSP does not help. Unknown:
-  what stock's later boot (QHEE's ADSP bring-up) restores. Until fixed the fingerprint driver is not built
-  (kernel/wip).
+- **The secure QUP firmware load alters I²C FIFO packing.** PAS 19 changes SE15's RX packing vector and the
+  amplifier returns an invalid chip ID (`0800` instead of `1852`). Reapplying I²C packing restores amplifier
+  reads and speaker playback while the fingerprint sensor works. Patch 0038 and the nio DT reapply it before
+  each SE15 transfer. See [fingerprint.md](fingerprint.md#pixelos-17-investigation-2026-11-22).
 - **Front end must be S16.** With a 24-bit front end (PipeWire picks S24_32LE by default) the speaker is very
   quiet and SKT gets no usable V/I (Re 0, 25 °C): unprotected. `50-nio-speaker.conf` forces S16LE on the speaker
   sink. A raw ALSA client opening the PCM as S24 still gets the bad path.

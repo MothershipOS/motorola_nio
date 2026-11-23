@@ -1,0 +1,5 @@
+{
+  "device": "/dev/fpc_tee",
+  "sensor_type": "side",
+  "location": { "x": 1080, "y": 1180, "radius": 110 }
+}
