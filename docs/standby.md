@@ -1,26 +1,59 @@
 # Standby power
 
-**Works:** s2idle suspend driven by mship.power votes (host and every running VM), VM sleep as a host-side freeze,
-clock floors, screen off with touch gesture wake kept alive, deep CPU idle states.
+**Works:** Wi-Fi across suspend (host and PixelOS through the bridge: the bands are released before, attached after,
+PixelOS reconnects; kernel patches 0040/0041: MHI keeps the qrtr device of a controller powered down for suspend and
+qrtr prepares its channels once the firmware is up; before, ath11k's resume waited 20 s for QMI and Wi-Fi stayed
+broken), sensors across suspend (mship-sensors stops the SLPI before and starts it after: its sensor process
+crashed at every resume), s2idle suspend driven by mship.power votes with PixelOS running (the panel lent to a VM counts as off
+while that VM has blanked it), wake by the PMIC RTC alarm and the power key, sleep preparation (systemd sleep hook
+`mothership`: the Wi-Fi bridge releases the VMs' bands, mship-sensors stops its streams and the SLPI), interconnect boot votes
+dropped (`fw_devlink.sync_state=timeout`), deep CPU idle states, the ADSP sleeps when no audio plays (qcom_stats
+`adsp` counts, also in suspend: patches 0042-0045 and the WCD938x RX routes in the DT), DDR at 300 MHz in suspend
+(the CPUs' DDR votes are active-only in the DT; before, their last vote held 1555 MHz or more), the Wi-Fi's PCIe
+controller off in suspend (patch 0046, DT `mothership,power-off-in-suspend` on pcie@1c00000: when its endpoint is
+in D3 and not armed to wake; the link trains again on resume as at boot).
+
+**Broken (2026-11-23):**
+- The SoC never reaches system sleep: qcom_stats `aosd`/`cxsd` count 0 and no DDR low-power state. The modem's
+  PCIe controller (pcie@1c10000, SDX55) stays powered in suspend (it must reach the phone), so XO and CX stay up;
+  the USB cable also votes. Not yet measured unplugged with the Wi-Fi controller off. Measured before the ADSP and DDR fixes: about 6 %/h in suspend vs
+  15 %/h awake with the screen off (fuel gauge SoC words, below); not measured since.
 
 **Needs work:**
-- Wi-Fi power save is off (link stalls with it on); that costs about 300 mW, the biggest saving left.
+- Wi-Fi power save is off (link stalls with it on); that costs about 300 mW awake.
 - Charging towards the charge limit blocks sleep (the limit is enforced by the charger driver's poll loop); needs a
   hardware limit or a wake-capable mechanism if the PMIC has one.
-- The power-key watchdog polls (~19 mW awake) until the cause of the cleared PON interrupt enable is found; then
-  drop it.
-- Real suspend is not measured: power in suspend, entry/residency, wake reasons, repeated resume cycles (network
-  recovery, hardware ownership, power-key wake).
+- The power-key watchdog polls (~19 mW awake) until the cause of the cleared PON interrupt enable is found.
+- The CPU profile `performance` pins every core at the top frequency (and DDR follows the CPU votes).
 
 **Not implemented:**
-- Sleep preparation for guests (`prepare_sleep`/`ready`) and timed wakes (guest deadlines -> PM8xxx RTC
-  `wakealarm`, which exists and is wake-enabled): not in mship.power 1.0.
-- PixelOS guest adapter (wakelocks, idle, Doze); unknown whether its host-built vote reaches `screen_off`.
-- Guest wake-lock bridge: how a guest says "keep awake" (downloads, playback) without blocking standby forever.
-- WoWLAN and notification delivery during suspend.
-- Modem, Bluetooth, sensors, call/SMS wake paths to the right guest.
+- Timed wakes for guests: crosvm's PL030 RTC ignores alarms ("Not implemented: VM tried to set an RTC alarm");
+  PixelOS does not suspend itself (no guest adapter), so its alarms wait for the next wake.
+- WoWLAN and notification delivery during suspend; modem, Bluetooth, sensors wake paths to the right guest. The
+  intended policy: a VM that holds a Wi-Fi band with Wi-Fi on keeps its association through the suspend (ath11k
+  WoW, the bridge not releasing the band, wake on its traffic; the PCIe controller then stays on by itself, as
+  the endpoint is armed to wake); with no VM on Wi-Fi or Wi-Fi off in the VM, Wi-Fi and its PCIe controller are
+  powered off (today's behaviour in every case).
 - Device runtime PM audit: sensors, DSP/audio, interconnect; touch controller hardware sleep when gesture wake is
   off.
+
+**Traps:**
+- Audio and ADSP sleep: three things each kept the ADSP awake for good: LPASS hardware votes never released (the
+  macros and the LPI pin controller held them; q6afe dropped the vote's client handle so the DSP refused every
+  devote), the MI2S bit clock left on after the first speaker playback (sm8250 machine driver), and the WCD938x
+  earpiece path powered without a stream (RX inputs not routed in the DT). Check with `qcom_stats/adsp` counting
+  over 30 s idle and after a playback.
+- Never unbind the Wi-Fi's `pci-pwrctrl-pwrseq` device (`1c00000.pcie:pcie@0:wifi@0`) to power-cycle the
+  QCA6390: the phone hung (2026-11-23). A WLAN_EN cycle through the sequencer also drops the PCIe link for good
+  (this controller doesn't retrain it): the chip warm-restarts fine, the resume problem was the qrtr device (patches 0040/0041).
+- Unbinding the Bluetooth UART (`998000.serial`) leaves its pins claimed: the rebind fails and hci0 is gone until a
+  reboot.
+
+**Measuring:** the fuel gauge's battery SoC is FG SRAM words 455 (low) / 456 (high), 32-bit, 2^32 = 100 %
+(blended, not a pure coulomb count: use it for %/h, not mAh). Read through a debugfs dump of the SRAM (temporary
+build of the charger driver, not in the patch). With the cable attached: `charge_behaviour=force-discharge` and
+`stay_awake_usb: false` in /etc/mothership/power.json, an RTC wake alarm, PixelOS put to sleep; restore
+`stay_awake_usb: true` afterwards or the phone suspends with nothing to wake it.
 
 ## Suspend policy
 

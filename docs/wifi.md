@@ -1,9 +1,12 @@
 # Wi-Fi (QCA6390, ath11k)
 
 **Works:** QCA6390 on PCIe0 with `ath11k_pci` at EL2, 2.4 + 5 GHz, NetworkManager on the host, one native Wi-Fi
-handle per band for VMs, suspend/resume.
-
-**Broken:** recovery from a firmware crash. The QCA6390 firmware can crash during a connection: "Failed to add peer",
+handle per band for VMs, suspend/resume (the PCIe controller is off in suspend: docs/standby.md).
+**Broken:** a second station of the phone: the firmware crashes adding its peer ("Failed to add peer ... for VDEV"),
+on the AP the other station is on and on another AP alike. mship-wifi-bridge therefore holds the host's station
+disconnected while VMs use Wi-Fi (the host has no Wi-Fi of its own meanwhile). Some BSSes don't answer this phone at
+all (one 5 GHz AP times out for the host too); the bridge skips those for the VM.
+Recovery from a firmware crash. The QCA6390 firmware can crash during a connection: "Failed to add peer",
 then "firmware crashed: MHI_CB_EE_RDDM". ath11k does not recover it, and `modprobe -r ath11k_pci; modprobe ath11k_pci` does not bring the
 firmware back (it stops after "qca6390 hw2.0"). A reboot is needed; until then neither the host nor a VM has Wi-Fi.
 

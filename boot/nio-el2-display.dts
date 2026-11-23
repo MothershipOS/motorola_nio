@@ -11,6 +11,22 @@
 	};
 };
 
+/* Wi-Fi's PCIe controller off in suspend (kernel patch 0046): ath11k powers its firmware down anyway, and the
+ * powered controller kept XO and CX up. The modem's (pcie@1c10000) stays: the SDX55 must reach the phone. */
+&{/soc@0/pcie@1c00000} { mothership,power-off-in-suspend; };
+
+/* The CPUs' DDR votes active-only (QCOM_ICC_TAG_ACTIVE_ONLY = 3, as SM8450 and later): with tag 0 (all sets) the
+ * last CPU vote, the maximum under the performance profile, held DDR at 1555 MHz or more through suspend.
+ * <gem_noc MASTER_AMPSS_M0 tag mc_virt SLAVE_EBI_CH0 tag>, <epss_l3 MASTER_OSM_L3_APPS epss_l3 SLAVE_OSM_L3> */
+&{/cpus/cpu@0} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@100} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@200} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@300} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@400} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@500} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@600} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+&{/cpus/cpu@700} { interconnects = <0x06 0x02 0x03 0x07 0x01 0x03 0x08 0x00 0x08 0x01>; };
+
 &{/soc@0/rsc@18200000/regulators-0} {
 	vreg_l9a_1p2: ldo9 {		/* DSI ctrl vdda (stock vdda-1p2 = pm8150_l9) */
 		regulator-name = "vreg_l9a_1p2";
@@ -51,7 +67,7 @@
 	qcom,num-strings = <4>;			/* stock string-cfg 0x0f */
 	qcom,ovp-millivolt = <20500>;		/* stock qcom,ovp 20500 */
 	qcom,current-boost-limit = <1050>;	/* stock boost-current-limit 1050 */
-	default-brightness = <2048>;
+	default-brightness = <0>;		/* dark until mship-init fades the boot logo in */
 };
 
 &{/soc@0/pinctrl@f100000} {
@@ -171,9 +187,10 @@
 	firmware-name = "qcom/sm8250/nio/qupv3fw.elf";
 };
 
-&{/soc@0/geniqup@8c0000/i2c@884000} {
+nio_i2c15: &{/soc@0/geniqup@8c0000/i2c@884000} {
 	status = "okay";
 	clock-frequency = <400000>;
+	motorola,restore-fifo-packing;
 };
 
 /* USB3: the base DT still forces UTMI as the PIPE clock (left from the USB2-only bring-up), which keeps
@@ -1024,7 +1041,13 @@
 		widgets = "Speaker", "Speaker", "Speaker", "Earpiece";
 		/* mics as stock nio (kona-nio-audio-overlay: AMIC1..4 on MIC BIAS1..4): AMIC3 = main (bottom) mic,
 		 * AMIC1 = second mic, AMIC2 = headset mic; the WCD ADCs feed the TX macro's SoundWire inputs */
+		/* the WCD938x RX inputs from the RX macro's outputs: its earpiece/headphone paths are powered only while a
+		 * stream flows. As bare inputs they were always-on sources, and a UCM device left enabled by PipeWire kept
+		 * the codec, SoundWire, the RX macro and the ADSP's clocks on (no SoC sleep, 2026-11-23). */
 		audio-routing = "Speaker", "Speaker Output", "Earpiece", "EAR",
+			"IN1_HPHL", "HPHL_OUT",
+			"IN2_HPHR", "HPHR_OUT",
+			"IN3_AUX", "AUX_OUT",
 			"AMIC1", "MIC BIAS1",
 			"AMIC2", "MIC BIAS2",
 			"AMIC3", "MIC BIAS3",
@@ -1293,6 +1316,11 @@
 &{/soc@0} {
 	fingerprint {
 		compatible = "motorola,fpc1541-tee";
+		/* PAS 19 (the QUP firmware load) rewrites these engines' setup: kept quiet
+		 * and restored around it (speaker amp I2C, I2C16, BT UART, touch SPI) */
+		motorola,qup-restore = <&nio_i2c15 &{/soc@0/geniqup@8c0000/i2c@888000}
+					&{/soc@0/geniqup@9c0000/serial@998000}
+					&{/soc@0/geniqup@ac0000/spi@a94000}>;
 		status = "okay";
 	};
 };
