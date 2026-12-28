@@ -64,6 +64,6 @@ for monitors and docks. Everything below is in `boot/nio-el2-display.dts` ("USB-
   [display.md](display.md)). Panel/DP mixer allocation: patch 0018.
 - DP audio: the sound card's `dp-link` (Q6 AFE `DISPLAY_PORT_RX` -> the DP controller as codec, as
   qcm6490-fairphone-fp5), front end MultiMedia2 (`hw:0,1`, route `DISPLAY_PORT_RX Audio Mixer MultiMedia2`).
-  Patch 0019: in 6.18 the DP driver turns its audio engine on in the codec prepare, after Q6 has tried to start the
+  Patch 0019: the DP driver turns its audio engine on in the codec prepare, after Q6 has tried to start the
   port (`AFE enable for port 0x6020 failed -110`, then DSP error 9 until the card is reloaded). Plays only while the
   DP link is up (monitor leased and lit).

@@ -12,8 +12,10 @@
 };
 
 /* Wi-Fi's PCIe controller off in suspend (kernel patch 0046): ath11k powers its firmware down anyway, and the
- * powered controller kept XO and CX up. The modem's (pcie@1c10000) stays: the SDX55 must reach the phone. */
+ * powered controller kept XO and CX up. The modem's stays on: the SDX55 must reach the phone, and it doesn't survive
+ * a power cycle; without the property the driver powers every idle controller off. */
 &{/soc@0/pcie@1c00000} { mothership,power-off-in-suspend; };
+&{/soc@0/pcie@1c10000} { mothership,keep-on-in-suspend; };
 
 /* The CPUs' DDR votes active-only (QCOM_ICC_TAG_ACTIVE_ONLY = 3, as SM8450 and later): with tag 0 (all sets) the
  * last CPU vote, the maximum under the performance profile, held DDR at 1555 MHz or more through suspend.

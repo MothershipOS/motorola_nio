@@ -1,6 +1,6 @@
 # Boot chain: u-boot as the hypervisor, Linux at EL2, persistent root
 
-**Works:** u-boot in hyp_b at EL2, the FIT from boot_b, Linux 6.18 at EL2 with KVM (VHE), mship-init with a boot
+**Works:** u-boot in hyp_b at EL2, the FIT from boot_b, Linux 7.3 at EL2 with KVM (VHE), mship-init with a boot
 counter and RAM-host fallback, the persistent root `mship-root`, FIT install from the running phone, EDL recovery.
 Boot to the shell: ~17 s (kernel 7.4 s, userspace 9.3 s); mothershipd is up at ~13 s, before the shell. The panel
 is up at ~6 s (the display's whole supplier chain is built in: USB-C port manager, its VBUS regulator, the DP
@@ -9,7 +9,7 @@ hot-plug bridge) and shows the mothershipOS boot logo until the compositor start
 **Needs work:** the DSI PLL fails to lock on the first probe (~4.7 s); the next one succeeds.
 
 ```
-PBL -> XBL -> TZ -> hyp_b = u-boot (EL2) -> FIT from boot_b -> Linux 6.18 at EL2 (KVM, VHE)
+PBL -> XBL -> TZ -> hyp_b = u-boot (EL2) -> FIT from boot_b -> Linux 7.3 at EL2 (KVM, VHE)
      -> initramfs (mship-init) -> switch_root to mship-root (systemd)
 ```
 
@@ -66,7 +66,7 @@ The stock `super` contents (system, vendor) are not on the phone. A stock super 
   TZ/QTEE, XPU-protected, or `memory@87800000`): the copy stalls the bus, the watchdog fires and the phone ends in
   EDL. Check the DT before choosing addresses.
 - Built in the mothershipOS root (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
-  - `cargo xtask host-kernel`: pristine 6.18 LTS (mothershipOS `kernel/sources.lock.json`) + mothershipOS
+  - `cargo xtask host-kernel`: pristine 7.3 LTS (mothershipOS `kernel/sources.lock.json`) + mothershipOS
     `kernel/patches`, the arm64 defconfig trimmed to Qualcomm plus mothershipOS `kernel/configs/common.config` and
     [`kernel/configs/nio-host.config`](../kernel/configs/nio-host.config); zstd-compressed modules. Our own drivers
     are patches (Kconfig, config options); the nio builds no modules outside the tree (`port.json` `kernel.modules`).

@@ -7,7 +7,7 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 
 | Subsystem | State | Summary | Doc |
 |---|---|---|---|
-| Boot chain | Works | u-boot in hyp_b → FIT on boot_b → Linux 6.18 EL2/KVM → persistent root `mship-root` | [boot](docs/boot.md) |
+| Boot chain | Works | u-boot in hyp_b → FIT on boot_b → Linux 7.3 EL2/KVM → persistent root `mship-root` | [boot](docs/boot.md) |
 | Display | Works | msm KMS drives the panel; fbcon; sway; DRM lease to VMs | [display](docs/display.md) |
 | GPU | Works | Adreno 650, freedreno; VMs via DRM native context (no zap shader needed); secure mode not implemented | [gpu](docs/gpu.md) |
 | Touch | Works | NT36672C over SPI; double tap to wake | [touch](docs/touch.md) |

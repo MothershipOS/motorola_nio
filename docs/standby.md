@@ -8,10 +8,11 @@ crashed at every resume), s2idle suspend driven by mship.power votes with PixelO
 while that VM has blanked it), wake by the PMIC RTC alarm and the power key, sleep preparation (systemd sleep hook
 `mothership`: the Wi-Fi bridge releases the VMs' bands, mship-sensors stops its streams and the SLPI), interconnect boot votes
 dropped (`fw_devlink.sync_state=timeout`), deep CPU idle states, the ADSP sleeps when no audio plays (qcom_stats
-`adsp` counts, also in suspend: patches 0042-0045 and the WCD938x RX routes in the DT), DDR at 300 MHz in suspend
+`adsp` counts, also in suspend: patch 0045 and the WCD938x RX routes in the DT), DDR at 300 MHz in suspend
 (the CPUs' DDR votes are active-only in the DT; before, their last vote held 1555 MHz or more), the Wi-Fi's PCIe
 controller off in suspend (patch 0046, DT `mothership,power-off-in-suspend` on pcie@1c00000: when its endpoint is
-in D3 and not armed to wake; the link trains again on resume as at boot).
+in D3 and not armed to wake; the link trains again on resume as at boot; `mothership,keep-on-in-suspend` on
+pcie@1c10000 keeps the modem's on).
 
 **Broken (2026-11-23):**
 - The SoC never reaches system sleep: qcom_stats `aosd`/`cxsd` count 0 and no DDR low-power state. The modem's

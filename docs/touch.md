@@ -13,7 +13,7 @@ Novatek NT36672C TDDI touch, 0-flash: its firmware must be written to SRAM over 
   `nova_0flash_mmi.ko` for reference), installed as `novatek/nt36672c-tianma-nio.bin` (initramfs and mship-root).
   Stock driver source: MotorolaMobilityLLC/motorola-kernel-modules, branch android-11-release-rrn,
   `drivers/input/touchscreen/nova_0flash_mmi` (GPL).
-- QUP SE13 comes up with protocol INVALID in this chain (XBL does not load its SE firmware). The 6.18 geni driver
+- QUP SE13 comes up with protocol INVALID in this chain (XBL does not load its SE firmware). The geni driver
   loads it itself: geniqup@ac0000 `firmware-name = "qcom/sm8250/nio/qupv3fw.elf"`, a raw dump of the `qupfw`
   partition (same on a/b), in `firmware/nio-qup/`, the initramfs and mship-root.
 

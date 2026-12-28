@@ -179,8 +179,7 @@ commands do. Failed enrolment and identify commands return a nonzero exit status
   active speaker status `0311` during playback, successful sensor and biometric initialization, and PixelOS 17
   reaches Android boot completion.
 - Do **not** unbind `884000.i2c` on the existing kernel to recover it. Its NB7VPQ904M USB retimer child crashes
-  in `nb7vpq904m_remove` because probe never saved client data. Patch
-  `0037-usb-typec-nb7vpq904m-save-client-data.patch` fixes that NULL dereference and was cross-compiled, but has
+  in `nb7vpq904m_remove` on 6.18, because probe never saved client data. Linux 7.3 fixes that NULL dereference; it has
   not been boot-tested. Unbinding also removes the USB link's retimer, so recovery must not rely on that link.
 - PixelOS keeps its own (software) Gatekeeper and KeyMint; enrolment is authorized by the host's per-VM
   credential in the nio Gatekeeper (contract § Enrolment authorization), not by changing the VM's credential stack.
