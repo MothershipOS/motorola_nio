@@ -22,5 +22,9 @@
   },
   "modem": {
     "firmware": "/lib/firmware/qcom/sdx55m"
+  },
+  "hardware": {
+    "wifi": true, "bluetooth": true, "battery": true, "sensors": true, "location": true, "cellular": true, "audio": true,
+    "cameras": true, "fingerprint": true, "video": true, "usb": true, "display-ext": true
   }
 }

@@ -8,6 +8,11 @@ mode; a physical replug fixes it.
 
 **Not implemented:** NB7VPQ904M EQ/gain tuning (power-on defaults); charging above 5 V ([charging.md](charging.md)).
 
+**Not supported (hardware):** Thunderbolt / USB4. SM8250 has no Thunderbolt controller, so a Thunderbolt-only
+dock (one whose alternate modes list only SVID `0x8087`, no DisplayPort `0xff01`) gives no video and only its
+USB 2.0 devices; it presents a USB Billboard device (class `0x11`, kept on the host by mship-usb). Docks and
+monitors with DisplayPort alt mode work.
+
 The USB-C port is dual role: the dev link to the PC as a USB3 gadget, and host mode with DisplayPort alt mode
 for monitors and docks. Everything below is in `boot/nio-el2-display.dts` ("USB-C" section) unless noted.
 

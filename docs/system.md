@@ -29,8 +29,8 @@ re-arms it. Cluster / CX collapse in s2idle is not verified.
 
 ## Power key
 
-- Power key (`XF86PowerOff`, a sway `--locked` binding) -> `mship screen toggle` (mothershipd: DSI-1 DPMS, WLED off,
-  touchscreen input off; [display.md](display.md)). swayidle turns the screen off after the timeout in
+- Power key: read by mothershipd (`powerkey.rs`; sway leaves it unbound, logind ignores it). Short: screen off/on
+  (DSI-1 DPMS, WLED off, touchscreen input off; [display.md](display.md)); held 1 s: the shell's power menu. swayidle turns the screen off after the timeout in
   `/etc/mothership/power.json`. While a VM has the display, the key goes to the VM (mship-inputd).
 - **The PON KPDPWR interrupt enable (PON `0x815` bit 0) gets cleared some time after boot** (not by suspend/resume,
   not by DPMS off/on; resin, bit 1, stays enabled), and the power key then stops working. Rebinding
