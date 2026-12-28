@@ -1,0 +1,8 @@
+{
+  "devices": {
+    "arm,coresight-etm4x": "CPU instruction tracing is not available (CONFIG_CORESIGHT_SOURCE_ETM4X is off). A kernel debugging aid only; no phone function depends on it.",
+    "qcom,coresight-tpdm": "Qualcomm's hardware trace monitors cannot be read (CONFIG_CORESIGHT_TPDM is off). A debugging aid only; no phone function depends on it.",
+    "qcom,coresight-tpda": "The collector for those trace monitors is not driven (CONFIG_CORESIGHT_TPDA is off). A debugging aid only; no phone function depends on it."
+  },
+  "firmware": {}
+}

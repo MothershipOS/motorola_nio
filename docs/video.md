@@ -63,4 +63,4 @@ are the app's gralloc buffers (virtio-gpu blobs) written by Venus directly. Meas
 - `v4l2-ctl --stream-from` only splits H.264 into frames. HEVC/VP9 files go in as `sizeimage` (2 MB) slices, so only
   each slice's first frame decodes and the rest come back "P-frame, error": a test artifact, not a decoder fault.
 - If a firmware update changes the SIDs, the core faults on the new stream and the SoC resets: read the SID from the
-  apps-SMMU GFSR/GFSYNR1 (GR0 0x15000000) before the reset (reference: patch 0023 in git history).
+  apps-SMMU GFSR/GFSYNR1 (GR0 0x15000000) before the reset (reference: patch 0023 in this repository's git history).

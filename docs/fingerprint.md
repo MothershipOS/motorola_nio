@@ -39,9 +39,9 @@ nothing here weakens that.
 
 | Piece | Where | State |
 |---|---|---|
-| QSEECOM app load/unload in `qcom_scm` | `kernel/patches/0029-firmware-qcom-scm-qseecom-app-load.patch` | works |
-| QSEECOM calls with x7 = HLOS at EL2 | `kernel/patches/0030-qcom-scm-el2-qseecom-hlos-client.patch` | works |
-| `/dev/fpc_tee` transport, Keymaster path + listener file store | `kernel/patches/0039-misc-fpc1541-tee-fingerprint-transport.patch` (`CONFIG_FPC1541_TEE=m`) | works |
+| QSEECOM app load/unload in `qcom_scm` | mothershipOS [`0029`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0029-firmware-qcom-scm-qseecom-app-load.patch) | works |
+| QSEECOM calls with x7 = HLOS at EL2 | mothershipOS [`0030`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0030-qcom-scm-el2-qseecom-hlos-client.patch) | works |
+| `/dev/fpc_tee` transport, Keymaster path + listener file store | mothershipOS [`0039`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0039-misc-fpc1541-tee-fingerprint-transport.patch) (`CONFIG_FPC1541_TEE=m`) | works |
 | DT node (minimal) | `boot/nio-el2-display.dts` (`fingerprint`, `motorola,fpc1541-tee`) | in the board DT |
 | Secure-app region notify | u-boot `arch_preboot_os()` in `boot/nio-uboot-local.patch` | in hyp_b (`boot/u-boot-hyp.padded.img`) |
 | Bring-up client | `archive/prototypes/fptool.c` | works |

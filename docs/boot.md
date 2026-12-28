@@ -65,11 +65,11 @@ The stock `super` contents (system, vendor) are not on the phone. A stock super 
 - **Never put FIT load addresses inside a `no-map` reserved range of the DT** (e.g. `0x80b00000-0x85e00000`,
   TZ/QTEE, XPU-protected, or `memory@87800000`): the copy stalls the bus, the watchdog fires and the phone ends in
   EDL. Check the DT before choosing addresses.
-- Built in `mothershipOS/` (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
-  - `cargo xtask host-kernel`: pristine 6.18 LTS (`kernel/sources.lock.json`) + `kernel/patches`, the arm64 defconfig
-    trimmed to Qualcomm plus `kernel/configs/nio-host.config`; zstd-compressed modules, plus the external modules
-    listed in `xtask/src/boot.rs` `EXTERNAL_MODULES` (from `kernel/drivers`) in `extra/`. Our own drivers are
-    patches (Kconfig, config fragment); `kernel/wip/` is never built.
+- Built in the mothershipOS root (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
+  - `cargo xtask host-kernel`: pristine 6.18 LTS (mothershipOS `kernel/sources.lock.json`) + mothershipOS
+    `kernel/patches`, the arm64 defconfig trimmed to Qualcomm plus mothershipOS `kernel/configs/common.config` and
+    [`kernel/configs/nio-host.config`](../kernel/configs/nio-host.config); zstd-compressed modules. Our own drivers
+    are patches (Kconfig, config options); the nio builds no modules outside the tree (`port.json` `kernel.modules`).
   - `cargo xtask initramfs`: `/init` = mship-init (static), busybox, the firmware needed before the root is mounted
     ([`boot/initramfs.json`](../boot/initramfs.json), pinned by SHA-256) and the kernel's modules.
   - `cargo xtask fit`: kernel + `boot/nio-el2-display.dts` (the board DT, layered on `nio-el2.dts`) + initramfs ->

@@ -1,5 +1,5 @@
 SDX55 modem firmware for the nio host (`/lib/firmware/qcom/sdx55m`). The SDX55 is flashless: the host feeds it
-everything (kernel: `motorola_nio/kernel/patches/0025`-`0027`; host: `mship-modem`, contract `mothershipOS/docs/contracts/mship.modem-1.md`).
+everything (kernel: mothershipOS `kernel/patches/0025`-`0027`; host: `mship-modem`, contract `mothershipOS/docs/contracts/mship.modem-1.md`).
 Proprietary: the blobs stay local, `SHA256SUMS` lists them.
 
 | Files | From | Used by |

@@ -1,0 +1,7 @@
+{
+  "downstream_reference": {
+    "repo": "https://github.com/LineageOS/android_kernel_motorola_sm8250",
+    "commit": "c21b90c6860eeade8da37ea1212aa6135cf99e1f",
+    "note": "Existing worktree has container-isolation modifications; read only, not part of LTS build."
+  }
+}

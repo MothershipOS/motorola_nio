@@ -3,7 +3,7 @@
 Dedicated, self-contained recovery kit for this phone. **Proven 2026-10-06**: it
 recovered a hard-brick caused by flashing a modified `hyp_b` (EL2/KVM experiment).
 
-- Tool: `mship-dev edl` (crates/mship-dev/src/edl.rs) — Sahara loader upload + Firehose client (read / digest /
+- Tool: `mship-dev edl` (mothershipOS `crates/mship-dev/src/edl.rs`) — Sahara loader upload + Firehose client (read / digest /
   program / guarded hyp_b restore). Raw USB by default (usbdevfs: bypasses the flaky qcserial path; attaches a
   running firehose without set_configuration and drains its hello first); `--port /dev/ttyUSBn` for serial.
 - Loader: `images/prog_firehose_ddr_SM8250.elf` (local recovery set, untracked: loader, stock hyp_a/hyp_b,
@@ -73,10 +73,10 @@ Stock hyp digest (both slots): `F69538BF…0240D8B2`.
 
 ## 5. Recover
 
-Set a shell var for brevity:
+From the port folder (`devices/nio`), set the shell vars:
 ```
-BK=images      # or a copy of the NAS folder for partitions other than hyp
-LOADER=$BK/prog_firehose_ddr_SM8250.elf
+BK=unbrick/images      # or a copy of the NAS folder for partitions other than hyp
+export LOADER=$BK/prog_firehose_ddr_SM8250.elf
 ```
 
 **Read-only probe** (prove firehose + read hyp_a/hyp_b digests):

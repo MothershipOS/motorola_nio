@@ -13,4 +13,4 @@ secure-SID register block (`0x0aac2000`) that our u-boot→Linux@EL2 cannot writ
 **non-secure** via the driver's no-TZ path (`video-firmware` DT subnode), so the secure-SID
 step is never needed. Same iris2 core, same HFI6xx, entry `0x0f500000` as the stock blob.
 
-Shipped in the host initramfs as `/lib/firmware/qcom/sm8250/nio/venus-vpu.mbn` (`motorola_nio/boot/initramfs.json`).
+Shipped in the host initramfs as `/lib/firmware/qcom/sm8250/nio/venus-vpu.mbn` ([`boot/initramfs.json`](../../boot/initramfs.json)).
