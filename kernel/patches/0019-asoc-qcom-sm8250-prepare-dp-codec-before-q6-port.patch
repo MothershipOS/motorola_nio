@@ -6,7 +6,26 @@ controller's audio engine runs. The msm DP driver turns the engine on in its cod
 which ASoC calls after the CPU DAI's: the port start timed out (-110) and left the port unusable (DSP error 9)
 until the card was reloaded. The link prepare runs first: prepare the codec DAIs there for DISPLAY_PORT_RX.
 
+The DP driver returned an error from that prepare while no display is connected; 7.3 returns 0, so the port was
+started without its clock and timed out over and over (-110, then DSP error 9). Return the error again.
+
 ---
+diff --git a/drivers/gpu/drm/msm/dp/dp_audio.c b/drivers/gpu/drm/msm/dp/dp_audio.c
+index df22294..41018e8 100644
+--- a/drivers/gpu/drm/msm/dp/dp_audio.c
++++ b/drivers/gpu/drm/msm/dp/dp_audio.c
+@@ -284,8 +284,10 @@ int msm_dp_audio_prepare(struct drm_bridge *bridge,
+ 	 * such cases check for connection status and bail out if not
+ 	 * connected.
+ 	 */
+-	if (!msm_dp_display->power_on)
++	if (!msm_dp_display->power_on) {
++		rc = -EINVAL;
+ 		goto end;
++	}
+ 
+ 	audio = msm_dp_audio_get_data(msm_dp_display);
+ 	if (IS_ERR(audio)) {
 diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
 index 76dc3a3..8051e57 100644
 --- a/sound/soc/qcom/sm8250.c

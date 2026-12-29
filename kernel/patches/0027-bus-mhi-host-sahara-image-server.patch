@@ -11,6 +11,8 @@ It also serves the EFS channel: in mission mode a flashless SDX55 syncs its NV b
 the 32-bit MEM_DEBUG/MEM_READ commands qaic's code lacks; the region (an mdm1m9kefs image) becomes a devcoredump.
 An unanswered sync makes the modem raise errfatal about 15 s later.
 
+Files are opened with the system's root (scoped_with_init_fs): in 7.3 a kernel thread's own root is empty.
+
 ---
 diff --git a/drivers/bus/mhi/host/Kconfig b/drivers/bus/mhi/host/Kconfig
 index da5cd0c..8d97bc5 100644
@@ -40,10 +42,10 @@ index 859c2f3..0d85946 100644
 +obj-$(CONFIG_MHI_SAHARA) += mhi_sahara.o
 diff --git a/drivers/bus/mhi/host/mhi_sahara.c b/drivers/bus/mhi/host/mhi_sahara.c
 new file mode 100644
-index 0000000..d3ab1f6
+index 0000000..c3dc16f
 --- /dev/null
 +++ b/drivers/bus/mhi/host/mhi_sahara.c
-@@ -0,0 +1,1043 @@
+@@ -0,0 +1,1047 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/* Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved. */
@@ -61,6 +63,7 @@ index 0000000..d3ab1f6
 +#include <linux/devcoredump.h>
 +#include <linux/file.h>
 +#include <linux/fs.h>
++#include <linux/fs_struct.h>
 +#include <linux/firmware.h>
 +#include <linux/limits.h>
 +#include <linux/mhi.h>
@@ -350,10 +353,13 @@ index 0000000..d3ab1f6
 +			return -ENOMEM;
 +		size = n;
 +	} else {
-+		struct file *file = filp_open(spec + 1, O_RDONLY | O_LARGEFILE, 0);
++		struct file *file;
 +		loff_t pos = 0;
 +		ssize_t got;
 +
++		/* a kernel thread's own root is empty: look the path up in the system's */
++		scoped_with_init_fs()
++			file = filp_open(spec + 1, O_RDONLY | O_LARGEFILE, 0);
 +		if (IS_ERR(file))
 +			return PTR_ERR(file);
 +		size = i_size_read(file->f_mapping->host);
