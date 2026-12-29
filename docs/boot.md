@@ -23,7 +23,7 @@ on this unit. Rules for working on the phone (flashing approval, recovery) are i
 | Partition | Where | Content |
 |---|---|---|
 | `hyp_b` | LUN5, LBA 1184, 2048 sectors (8 MiB) | u-boot as an MBN hyp image |
-| `boot_b` | LUN5, LBA 137440, 24576 sectors (96 MiB) | the FIT (`cargo xtask fit`) |
+| `boot_b` | LUN5, LBA 137440, 24576 sectors (96 MiB) | the FIT (`cargo xtask boot-image`) |
 | `mship-root` | sde25, 8 GiB, ext4 `LABEL=mship-root` | host root (Ubuntu 26.04 base + systemd), `/` |
 | `mship-data` | sde27, 101 GiB, ext4 `LABEL=mship-data` | `/var/lib/mothership` (VMs, settings, swap file) |
 
@@ -60,19 +60,20 @@ The stock `super` contents (system, vendor) are not on the phone. A stock super 
 
 ## The FIT (boot_b)
 
-- [`boot/nio-el2.its`](../boot/nio-el2.its): kernel load/entry `0xa0000000`, fdt `0xa4000000`, ramdisk
+- mothershipOS's [`boot.its`](https://github.com/MothershipOS/mothershipOS/blob/main/yocto/meta-mothership/recipes-bsp/boot-image/files/boot.its),
+  the same for every device: kernel load/entry `0xa0000000`, fdt `0xa4000000`, ramdisk
   `0xa4200000`, all in free DRAM (`0x9e400000-0xaef9b800`).
 - **Never put FIT load addresses inside a `no-map` reserved range of the DT** (e.g. `0x80b00000-0x85e00000`,
   TZ/QTEE, XPU-protected, or `memory@87800000`): the copy stalls the bus, the watchdog fires and the phone ends in
   EDL. Check the DT before choosing addresses.
-- Built in the mothershipOS root (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
-  - `cargo xtask host-kernel`: pristine 7.3 LTS (mothershipOS `kernel/sources.lock.json`) + mothershipOS
-    `kernel/patches`, the arm64 defconfig trimmed to Qualcomm plus mothershipOS `kernel/configs/common.config` and
+- `./build nio-uboot` makes it with the phone's images. For the dev loop, in the mothershipOS root (see [xtask/src/boot.rs](https://github.com/MothershipOS/mothershipOS/blob/main/xtask/src/boot.rs)):
+  - `cargo xtask host-kernel`: pristine 7.3 LTS (mothershipOS `kernel/sources.lock.json`) + this port's
+    [`kernel/patches`](../kernel/patches/), the arm64 defconfig trimmed to Qualcomm plus mothershipOS `kernel/configs/common.config` and
     [`kernel/configs/nio-host.config`](../kernel/configs/nio-host.config); zstd-compressed modules. Our own drivers
     are patches (Kconfig, config options); the nio builds no modules outside the tree (`port.json` `kernel.modules`).
   - `cargo xtask initramfs`: `/init` = mship-init (static), busybox, the firmware needed before the root is mounted
     ([`boot/initramfs.json`](../boot/initramfs.json), pinned by SHA-256) and the kernel's modules.
-  - `cargo xtask fit`: kernel + `boot/nio-el2-display.dts` (the board DT, layered on `nio-el2.dts`) + initramfs ->
+  - `cargo xtask boot-image`: kernel + `boot/nio-el2-display.dts` (the board DT, layered on `nio-el2.dts`) + initramfs ->
     `target/boot/nio-el2.itb`. The Bluetooth address is substituted from `boot/bd-address` (untracked).
 - Install from the running phone, no EDL: `mship-dev deploy [itb] [--no-reboot]` (PC side: serves the FIT over
   the dev link, the phone's shell writes boot_b, reads it back, compares) or `mship-system boot-image <itb>

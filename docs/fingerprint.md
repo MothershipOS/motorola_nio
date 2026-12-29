@@ -39,9 +39,9 @@ nothing here weakens that.
 
 | Piece | Where | State |
 |---|---|---|
-| QSEECOM app load/unload in `qcom_scm` | mothershipOS [`0029`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0029-firmware-qcom-scm-qseecom-app-load.patch) | works |
-| QSEECOM calls with x7 = HLOS at EL2 | mothershipOS [`0030`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0030-qcom-scm-el2-qseecom-hlos-client.patch) | works |
-| `/dev/fpc_tee` transport, Keymaster path + listener file store | mothershipOS [`0039`](https://github.com/MothershipOS/mothershipOS/blob/main/kernel/patches/0039-misc-fpc1541-tee-fingerprint-transport.patch) (`CONFIG_FPC1541_TEE=m`) | works |
+| QSEECOM app load/unload in `qcom_scm` | [`0029`](../kernel/patches/0029-firmware-qcom-scm-qseecom-app-load.patch) | works |
+| QSEECOM calls with x7 = HLOS at EL2 | [`0030`](../kernel/patches/0030-qcom-scm-el2-qseecom-hlos-client.patch) | works |
+| `/dev/fpc_tee` transport, Keymaster path + listener file store | [`0039`](../kernel/patches/0039-misc-fpc1541-tee-fingerprint-transport.patch) (`CONFIG_FPC1541_TEE=m`) | works |
 | DT node (minimal) | `boot/nio-el2-display.dts` (`fingerprint`, `motorola,fpc1541-tee`) | in the board DT |
 | Secure-app region notify | u-boot `arch_preboot_os()` in `boot/nio-uboot-local.patch` | in hyp_b (`boot/u-boot-hyp.padded.img`) |
 | Bring-up client | `archive/prototypes/fptool.c` | works |
@@ -168,7 +168,7 @@ commands do. Failed enrolment and identify commands return a nonzero exit status
 
 ### PixelOS 17 investigation (2026-11-22)
 
-- On the running nio host (`6.18.54-mothership-nio-dev`), the transport loads with `qup_pil=0`, the signed TA
+- The transport loads with `qup_pil=0`, the signed TA
   starts, and `3,2` returns fresh enrolment challenges without sensor initialisation. Speaker playback still
   succeeds in this state. This does **not** establish capture or enrolment without QUP firmware.
 - PAS 19 changes SE15's RX packing vector at offset `0x284` from `0x7f8fe` to `0x7f807`, giving the amplifier
@@ -178,9 +178,8 @@ commands do. Failed enrolment and identify commands return a nonzero exit status
   lock the adapter across the firmware load. Verified the patched kernel on the phone: amplifier ID `1852`,
   active speaker status `0311` during playback, successful sensor and biometric initialization, and PixelOS 17
   reaches Android boot completion.
-- Do **not** unbind `884000.i2c` on the existing kernel to recover it. Its NB7VPQ904M USB retimer child crashes
-  in `nb7vpq904m_remove` on 6.18, because probe never saved client data. Linux 7.3 fixes that NULL dereference; it has
-  not been boot-tested. Unbinding also removes the USB link's retimer, so recovery must not rely on that link.
+- Do **not** unbind `884000.i2c` to recover it: that also removes the USB link's retimer (NB7VPQ904M). Unbinding is
+  untested.
 - PixelOS keeps its own (software) Gatekeeper and KeyMint; enrolment is authorized by the host's per-VM
   credential in the nio Gatekeeper (contract § Enrolment authorization), not by changing the VM's credential stack.
 - Keymaster and FPC start together at EL2. The whole partition image loads with `LOAD_SERVICES`, but is

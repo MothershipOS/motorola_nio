@@ -31,12 +31,12 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 
 | Dir | What |
 |---|---|
-| `kernel/` | `configs/nio-host.config` (this phone's options, on top of mothershipOS `kernel/configs/common.config`), `configs/nio-host.defconfig` (resolved, for review), `dts/` (upstream-style board DTS for the ABL path), `evidence/`, `references.json` (the downstream kernel used as reference). The source pin and patch series are mothershipOS [`kernel/`](https://github.com/MothershipOS/mothershipOS/tree/main/kernel). `cargo xtask host-kernel` builds it (target/host-kernel); `cargo xtask abl-dtb` the ABL-path board DTB |
-| `boot/` | FIT inputs: `nio-el2-display.dts` (the board DT, on top of `nio-el2.dts`), `nio-el2.its`, `initramfs.json` (early firmware, pinned); u-boot: `nio-hyp-ufs.dts`, `nio-uboot-local.patch`, `UPSTREAM-COMMIT`, `u-boot-src/` (untracked). `cargo xtask initramfs` + `cargo xtask fit` build the FIT (target/boot/nio-el2.itb), `mship-dev deploy-fit` installs it. Untracked: `u-boot-hyp.padded.img` (what hyp_b holds) and the recovery FIT `nio-el2-known-good.itb` (the last FIT verified on the phone) |
+| `kernel/` | `patches/` (all the patches of this phone's kernel), `configs/nio-host.config` (its options, on top of mothershipOS `kernel/configs/common.config`), `configs/nio-host.defconfig` (resolved, for review), `dts/` (upstream-style board DTS for the ABL path), `evidence/`, `references.json` (the downstream kernel used as reference). The stock kernel they apply to is mothershipOS's [`kernel/`](https://github.com/MothershipOS/mothershipOS/tree/main/kernel). `cargo xtask host-kernel` builds it (target/host-kernel); `cargo xtask abl-dtb` the ABL-path board DTB |
+| `boot/` | FIT inputs: `nio-el2-display.dts` (the board DT, on top of `nio-el2.dts`), `initramfs.json` (early firmware, pinned); u-boot: `nio-hyp-ufs.dts`, `nio-uboot-local.patch`, `UPSTREAM-COMMIT`, `u-boot-src/` (untracked). `cargo xtask boot-image` builds the FIT (target/boot/nio-el2.itb), `mship-dev deploy` installs it. Untracked: `u-boot-hyp.padded.img` (what hyp_b holds) and the recovery FIT `nio-el2-known-good.itb` (the last FIT verified on the phone) |
 | `firmware/` | firmware extracted from the stock partitions (untracked blobs; READMEs and SHA256SUMS tracked) |
 | `handles.json` | what provides each of mothershipOS's handles on this phone |
 | `handle-results.json` | what the handle tests found on this phone (`mship-dev handles`) |
-| `port.json` | what mothershipOS's xtask builds for this port ([ports](https://github.com/MothershipOS/mothershipOS/blob/main/docs/ports.md)) |
+| `port.json` | what mothershipOS's build needs to know ([ports](https://github.com/MothershipOS/mothershipOS/blob/main/docs/ports.md)) |
 | `rootfs/` | phone-specific files for the host root, shipped by `cargo xtask dist`: `etc/mothership/device.json` (panel refresh/density/scale/cutout, the assist key as home key, boot_b, DisplayPort audio, the modem's files), the device services' configs, modprobe/modules-load, UCM, WirePlumber, the power key re-arm workaround (`usr/local/lib/mothership/pwrkey-rearm` + its unit) |
 | `yocto/` | the Yocto images ([README](https://github.com/MothershipOS/mothershipOS/blob/main/yocto/README.md)): `meta-nio/` (the machine layer), `firmware.json` (the root's firmware, pinned) |
 | `unbrick/` | EDL recovery kit (`mship-dev edl`: Sahara + Firehose; `hyp-b.sh`: this phone's hyp partitions) |
@@ -45,8 +45,9 @@ Adreno 650, 1080×2520 90 Hz panel (NT36672C, DSI), QCA6390 Wi-Fi/BT, SDX55 mode
 | `archive/` | prototypes and the QHEE analysis, not part of the build ([README](archive/README.md)) |
 | `docs/` | one current-state reference per subsystem |
 
-This repository is the `devices/nio` submodule of [mothershipOS](https://github.com/MothershipOS/mothershipOS). `cargo xtask` runs in the mothershipOS
-root (`../..`), builds this port by default (`MSHIP_PORT=nio`) and writes to its `target/`.
+This repository is the `devices/nio` submodule of [mothershipOS](https://github.com/MothershipOS/mothershipOS). In the mothershipOS root
+(`../..`), `./build nio-uboot` makes the phone's images; `cargo xtask` builds this port by default (`MSHIP_PORT=nio`)
+into `target/`. `nio-el2` can't be built: there is no EL2 stage for the SM8250, and the phone doesn't need one.
 
 Rules for working on the phone (approval for flashing, slot A fallback, things that reset the SoC):
 [dev-workflow.md](https://github.com/MothershipOS/mothershipOS/blob/main/docs/dev-workflow.md).
